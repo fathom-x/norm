@@ -663,6 +663,17 @@ version numbers and vendored test fixture stay norm's):
   `run_python` stays authoritative, and marked listings colliding with
   it or a wallet tool are skipped. Listing-tool orders count against the
   key's daily budget like every other order the endpoint pays.
+- **JSON deliverables reach the model parsed, and listing tools carry
+  the present-URLs-as-is guidance.** A json-typed `delivered_content`
+  is embedded in the tool result as a parsed object instead of an
+  escaped string-inside-JSON, so fields like the weather report's
+  `image_url` are first-class values the model actually relays (it was
+  dropping them as noise inside the doubly-encoded blob); non-parsing
+  or non-json content falls back to the raw string unchanged. Every
+  listing tool's description also gets the same appended guidance
+  `get_order_status` carries — delivered URLs are minted by the buyer's
+  marketplace host, present them as-is — so a model doesn't discard a
+  localhost-looking dev link as broken.
 
 ### MCP responses sanitized of all on-chain data (fathom-x/overpay#391)
 
