@@ -968,12 +968,24 @@ async fn listing_tool_named(ctx: &Ctx, name: &str) -> Option<ListingTool> {
         .find(|t| t.name == name)
 }
 
+/// Appended to every listing tool's model-facing description — the same
+/// counter-instruction the `get_order_status` wallet tool carries. Without
+/// it, models routinely drop marketplace-minted URLs from their answers
+/// (in a dev setup they look like localhost links, so they read as broken
+/// or not worth relaying).
+const LISTING_TOOL_URL_GUIDANCE: &str =
+    "URLs inside the delivered result (images, downloads) are minted by the \
+     buyer's own marketplace host and may point at localhost in a dev setup \
+     — they are reachable from the user's machine, so present them to the \
+     user as-is; do not declare them broken, and do not try to fetch them \
+     yourself.";
+
 fn listing_tool_def(tool: &ListingTool) -> Value {
     json!({
         "type": "function",
         "function": {
             "name": tool.name,
-            "description": tool.description,
+            "description": format!("{}\n\n{}", tool.description, LISTING_TOOL_URL_GUIDANCE),
             "parameters": tool.parameters,
         }
     })
@@ -1164,7 +1176,10 @@ fn listing_tool_buyer_note(tool: &ListingTool, arguments: &Value) -> Value {
 /// Project a listing-tool order's terminal snapshot into the tool result
 /// fed back to the model. An allowlist, like every other model-facing
 /// projection here: statuses, the delivered content (capped), its type,
-/// and the download URL — never the raw order payload.
+/// and the download URL — never the raw order payload. A JSON deliverable
+/// is embedded parsed rather than as an escaped string, so fields like a
+/// report's `image_url` are first-class values the model actually surfaces
+/// instead of noise inside a doubly-encoded blob.
 fn extract_listing_delivered(order_id: &str, snap: &Value) -> Value {
     let order = snap.get("data").unwrap_or(snap);
     let status = order
@@ -1189,7 +1204,20 @@ fn extract_listing_delivered(order_id: &str, snap: &Value) -> Value {
             out.insert("delivered_content".into(), json!(&content[..end]));
             out.insert("delivered_content_truncated".into(), json!(true));
         } else {
-            out.insert("delivered_content".into(), json!(content));
+            // Only a json-typed deliverable is parsed — a text deliverable
+            // that happens to parse (say, "123") must not be re-typed. One
+            // that fails to parse falls back to the raw string.
+            let json_typed = order
+                .get("delivered_content_type")
+                .and_then(Value::as_str)
+                .is_some_and(|t| t.contains("json"));
+            let parsed = json_typed
+                .then(|| serde_json::from_str::<Value>(content).ok())
+                .flatten();
+            out.insert(
+                "delivered_content".into(),
+                parsed.unwrap_or_else(|| json!(content)),
+            );
         }
     }
     for key in [
@@ -8455,6 +8483,19 @@ mod tests {
         assert!(!objective.wrapped);
         assert_eq!(objective.parameters["properties"]["q"]["type"], "string");
 
+        // The advertised definition carries the listing's description plus
+        // the present-URLs-as-is guidance.
+        let def = listing_tool_def(forecast);
+        let description = def["function"]["description"].as_str().unwrap();
+        assert!(
+            description.starts_with("AI-generated post-apocalyptic weather forecast"),
+            "the listing's own description must lead: {description}"
+        );
+        assert!(
+            description.contains("present them to the user as-is"),
+            "the URL guidance must be appended: {description}"
+        );
+
         // Buyer-note unwrapping matches the wrapping.
         assert_eq!(
             listing_tool_buyer_note(forecast, &json!({"input": "Galveston"})),
@@ -8492,6 +8533,41 @@ mod tests {
         );
         assert_eq!(capped["delivered_content_truncated"], true);
         assert_eq!(capped["delivered_content_type"], "text/plain");
+    }
+
+    #[test]
+    fn listing_delivery_projection_embeds_json_deliverables_parsed() {
+        // A json-typed deliverable arrives parsed, so fields like image_url
+        // are first-class values, not escapes inside a doubly-encoded blob.
+        let p = extract_listing_delivered(
+            "F-11",
+            &json!({"data": {"fulfillment_status": "delivered",
+                             "delivered_content": "{\"description\":\"Galveston steams.\",\"image_url\":\"http://localhost:3001/blob.png\"}",
+                             "delivered_content_type": "application/json"}}),
+        );
+        assert_eq!(p["delivered_content"]["description"], "Galveston steams.");
+        assert_eq!(
+            p["delivered_content"]["image_url"],
+            "http://localhost:3001/blob.png"
+        );
+
+        // One that fails to parse falls back to the raw string.
+        let broken = extract_listing_delivered(
+            "F-12",
+            &json!({"data": {"fulfillment_status": "delivered",
+                             "delivered_content": "{not json",
+                             "delivered_content_type": "application/json"}}),
+        );
+        assert_eq!(broken["delivered_content"], "{not json");
+
+        // A text deliverable that happens to parse is never re-typed.
+        let text = extract_listing_delivered(
+            "F-13",
+            &json!({"data": {"fulfillment_status": "delivered",
+                             "delivered_content": "123",
+                             "delivered_content_type": "text/plain"}}),
+        );
+        assert_eq!(text["delivered_content"], "123");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
