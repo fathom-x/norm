@@ -178,6 +178,7 @@ pub const OPERATIONS: &[Operation] = &[
     Operation { id: "sellerGetOrder", method: "GET", path: "/api/v1/seller/orders/{id}", audience: Audience::Seller },
     Operation { id: "sellerCancelOrder", method: "PATCH", path: "/api/v1/seller/orders/{id}/cancel", audience: Audience::Seller },
     Operation { id: "sellerDeliverOrder", method: "PATCH", path: "/api/v1/seller/orders/{id}/deliver", audience: Audience::Seller },
+    Operation { id: "sellerUpdateDeliveryEstimate", method: "PATCH", path: "/api/v1/seller/orders/{id}/delivery_estimate", audience: Audience::Seller },
     Operation { id: "sellerFailOrder", method: "PATCH", path: "/api/v1/seller/orders/{id}/fail", audience: Audience::Seller },
     Operation { id: "sellerGetOrderLog", method: "GET", path: "/api/v1/seller/orders/{id}/log", audience: Audience::Seller },
     Operation { id: "sellerAppendOrderLog", method: "POST", path: "/api/v1/seller/orders/{id}/log", audience: Audience::Seller },

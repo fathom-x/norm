@@ -2176,6 +2176,81 @@
         "x-overpay-audience": "seller"
       }
     },
+    "/api/v1/seller/orders/{id}/delivery_estimate": {
+      "patch": {
+        "tags": [
+          "Seller"
+        ],
+        "summary": "Extend the estimated delivery of a paid shipping order awaiting fulfillment",
+        "operationId": "sellerUpdateDeliveryEstimate",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "estimated_delivery_at"
+                ],
+                "properties": {
+                  "estimated_delivery_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Future timestamp. An existing later estimate is preserved."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current delivery estimate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "estimated_delivery_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found"
+          },
+          "422": {
+            "description": "Invalid date or order state"
+          }
+        },
+        "x-overpay-audience": "seller"
+      }
+    },
     "/api/v1/seller/orders/{id}/deliver": {
       "patch": {
         "tags": [
@@ -3703,6 +3778,11 @@
             "format": "date-time",
             "nullable": true
           },
+          "estimated_delivery_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Updated shipping estimate when the seller has provided one."
+          },
           "delivery_skew_seconds": {
             "type": "integer",
             "nullable": true
@@ -4845,6 +4925,11 @@
       "SellerOrder": {
         "type": "object",
         "properties": {
+          "estimated_delivery_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
