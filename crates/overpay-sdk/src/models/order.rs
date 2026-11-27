@@ -50,6 +50,11 @@ pub struct Order {
     pub paid_at: Option<String>,
     pub delivered_at: Option<String>,
     pub expected_delivered_at: Option<String>,
+    /// The seller's updated shipping estimate, present once a seller has
+    /// pushed one (e.g. a purchase queued while its supplier is unfunded).
+    /// It only ever moves later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimated_delivery_at: Option<String>,
     pub delivery_skew_seconds: Option<i64>,
     pub settlement_tx_hash: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
