@@ -3,7 +3,7 @@
   "info": {
     "title": "Overpay Marketplace API",
     "version": "1.0",
-    "description": "Privacy-focused marketplace API. Buyers browse listings, place orders and\npay with merchant credits (or x402 via the gateway); sellers' bots fulfill\nthem through the Seller API.\n\nThis document is the single source of truth for the API. The Rails test\nsuite validates every buyer request and response against it, and the SDKs\n(owallet-rs/crates/overpay-sdk, and later TypeScript/Python) are built\nfrom it. Change it together with the controllers.\n\nConventions:\n- Successful bodies are wrapped: `{\"data\": {...}}` for one object,\n  `{\"data\": [...], \"next_cursor\": \"...\"|null}` for a page.\n- Errors are `{\"error\": \"<human message>\", \"code\": \"<machine code>\", ...}`.\n  Match on `code`, never on the message. Clients must tolerate codes they\n  don't know.\n- Money fields named `*_cents` are numbers: whole cents are integers, but\n  sub-cent prices render as fractions (e.g. `0.25`).\n"
+    "description": "Privacy-focused marketplace API. Buyers browse listings, place orders and\npay with merchant credits (or x402 via the gateway); sellers' bots fulfill\nthem through the Seller API.\n\nThis document is the single source of truth for the API. The server's\ntests validate every buyer request and response against it, and the SDKs\nare built from it.\n\nConventions:\n- Successful bodies are wrapped: `{\"data\": {...}}` for one object,\n  `{\"data\": [...], \"next_cursor\": \"...\"|null}` for a page.\n- Errors are `{\"error\": \"<human message>\", \"code\": \"<machine code>\", ...}`.\n  Match on `code`, never on the message. Clients must tolerate codes they\n  don't know.\n- Money fields named `*_cents` are numbers: whole cents are integers, but\n  sub-cent prices render as fractions (e.g. `0.25`).\n"
   },
   "servers": [
     {
@@ -53,7 +53,7 @@
       "description": "Bot organization membership reconciliation."
     }
   ],
-  "x-overpay-error-codes-note": "components.schemas.ErrorCode lists every `code` the API emits; it is kept equal to ApiErrors::CODES by test/openapi/enum_parity_test.rb.",
+  "x-overpay-error-codes-note": "components.schemas.ErrorCode lists every `code` the API emits; the server's tests keep the two equal.",
   "paths": {
     "/api/v1": {
       "get": {

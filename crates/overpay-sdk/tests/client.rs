@@ -1099,7 +1099,7 @@ async fn the_pkce_flow_registers_checks_state_and_exchanges() {
     fake.mount("POST", "/oauth/token", 200, fixture("oauth_token"))
         .await;
     let client = fake.client();
-    let flow = PkceFlow::start(&client, "owallet", "http://127.0.0.1:9/cb", "mcp")
+    let flow = PkceFlow::start(&client, "overpay-sdk", "http://127.0.0.1:9/cb", "mcp")
         .await
         .unwrap();
     assert!(flow

@@ -1,6 +1,5 @@
 //! The SDK against the API contract: the spec copy in `spec/` and the
-//! fixtures the marketplace's own tests pin (both synced by Overpay's
-//! `bin/sync-openapi`).
+//! fixtures the marketplace's own tests pin.
 
 use std::collections::BTreeSet;
 

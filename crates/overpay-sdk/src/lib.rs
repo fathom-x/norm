@@ -1,8 +1,8 @@
 //! Client SDK for the [Overpay](https://overpay.com) marketplace API.
 //!
-//! The API is described by `openapi/v1.yaml` in the Overpay repository; this
-//! crate carries a copy (`spec/`) together with the contract fixtures the
-//! marketplace's own tests pin, and its tests check the SDK against both.
+//! The API is described by an OpenAPI document. This crate carries a copy
+//! (`spec/`) together with the contract fixtures the marketplace's own tests
+//! pin, and its tests check the SDK against both.
 //!
 //! - [`Client`] — one marketplace. Resources hang off it:
 //!   [`Client::listings`], [`Client::orders`], [`Client::credits`],
