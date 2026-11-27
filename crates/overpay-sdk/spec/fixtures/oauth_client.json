@@ -11,5 +11,5 @@
     "code"
   ],
   "token_endpoint_auth_method": "none",
-  "client_name": "owallet"
+  "client_name": "overpay-sdk"
 }
