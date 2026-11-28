@@ -10,7 +10,7 @@ description = "EVM transaction signing + ERC-20 USDC transfer for owallet. Wraps
 [dependencies]
 owallet-crypto = { workspace = true }
 
-alloy = { version = "0.7", default-features = false, features = [
+alloy = { version = "1", default-features = false, features = [
     "std",
     # Use rustls only — the `reqwest` feature (without "-rustls-tls"
     # suffix) pulls in alloy-transport-http/reqwest-default-tls which is
@@ -26,6 +26,13 @@ alloy = { version = "0.7", default-features = false, features = [
     "network",
     "transports",
 ] }
+# Not used directly: holds alloy's ABI type parser on the same minor as the
+# rest of alloy-core. alloy-dyn-abi 1.5 accepts parser ^1.5, but parser 1.7
+# moved to winnow 1 and no longer compiles against it. alloy-core itself
+# can't go past 1.5 here: 1.7 needs digest 0.11, while the zcash crates pin
+# a digest 0.11 pre-release (via zcash_script -> bip32). Drop this once both
+# can move.
+alloy-sol-type-parser = "~1.5.7"
 
 thiserror = { workspace = true }
 serde = { workspace = true }

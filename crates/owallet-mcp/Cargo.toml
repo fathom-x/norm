@@ -24,7 +24,7 @@ async-stream = "0.3"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
-time = { version = "=0.3.37", default-features = false, features = ["formatting", "macros"] }
+time = { version = "0.3.47", default-features = false, features = ["formatting", "macros"] }
 time-tz = "2.0.0"
 hex = { workspace = true }
 hmac = { workspace = true }

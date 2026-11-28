@@ -37,17 +37,17 @@ prost = "0.14"
 
 # Zcash / librustzcash — the network-upgrade release train (mutually
 # compatible; bump the whole set together). Matches zcash/zcash-devtool#170.
-orchard = { version = "0.14", default-features = false }
+orchard = { version = "0.15", default-features = false }
 sapling = { package = "sapling-crypto", version = "0.7" }
-zcash_address = "0.12"
-zcash_client_backend = { version = "0.23", default-features = false, features = ["lightwalletd-tonic-tls-webpki-roots", "orchard"] }
-zcash_client_sqlite = { version = "0.21", default-features = false, features = ["unstable", "orchard"] }
-zcash_keys = { version = "0.14", features = ["orchard", "unstable"] }
-zcash_primitives = "0.28"
-zcash_proofs = { version = "0.28", features = ["bundled-prover"] }
-zcash_protocol = { version = "0.9", features = ["local-consensus"] }
+zcash_address = "0.13"
+zcash_client_backend = { version = "0.24", default-features = false, features = ["lightwalletd-tonic-tls-webpki-roots", "orchard"] }
+zcash_client_sqlite = { version = "0.22", default-features = false, features = ["unstable", "orchard"] }
+zcash_keys = { version = "0.16", features = ["orchard", "unstable"] }
+zcash_primitives = "0.30"
+zcash_proofs = { version = "0.30", features = ["bundled-prover"] }
+zcash_protocol = { version = "0.10", features = ["local-consensus"] }
 zip32 = "0.2"
-zip321 = "0.8"
+zip321 = "0.9"
 secrecy = "0.8"
 
 [dev-dependencies]

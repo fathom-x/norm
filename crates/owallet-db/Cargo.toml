@@ -17,7 +17,7 @@ rand = { workspace = true }
 zeroize = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
-time = { version = "=0.3.37", default-features = false, features = ["parsing"] }
+time = { version = "0.3.47", default-features = false, features = ["parsing"] }
 time-tz = "2.0.0"
 
 [dev-dependencies]

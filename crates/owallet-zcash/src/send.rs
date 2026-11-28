@@ -13,8 +13,8 @@ use zcash_client_backend::{
         error::Error as WalletError,
         wallet::{
             create_proposed_transactions, input_selection::GreedyInputSelector,
-            input_selection::GreedyInputSelectorError, propose_transfer, ConfirmationsPolicy,
-            SpendingKeys,
+            input_selection::GreedyInputSelectorError, input_selection::SpendPolicy,
+            propose_transfer, ConfirmationsPolicy, SpendingKeys,
         },
         Account, WalletRead,
     },
@@ -25,7 +25,7 @@ use zcash_client_backend::{
 use zcash_client_sqlite::{error::SqliteClientError, wallet::commitment_tree, ReceivedNoteId};
 use zcash_primitives::transaction::fees::zip317;
 use zcash_proofs::prover::LocalTxProver;
-use zcash_protocol::{value::Zatoshis, ShieldedProtocol};
+use zcash_protocol::{value::Zatoshis, ShieldedPool};
 use zip321::{Payment, TransactionRequest};
 
 /// Concrete error type returned by `propose_transfer` / `create_proposed_transactions`
@@ -131,7 +131,7 @@ async fn send_inner(
     let change_strategy = MultiOutputChangeStrategy::new(
         StandardFeeRule::Zip317,
         None,
-        ShieldedProtocol::Orchard,
+        ShieldedPool::Orchard,
         DustOutputPolicy::default(),
         SplitPolicy::with_min_output_value(
             NonZeroUsize::new(TARGET_NOTE_COUNT).expect("nonzero const"),
@@ -148,6 +148,8 @@ async fn send_inner(
         &change_strategy,
         request,
         ConfirmationsPolicy::default(),
+        &SpendPolicy::default(),
+        None,
         None,
     )
     .map_err(|e: WalletErrorT| anyhow!("propose transfer: {e:?}"))?;
