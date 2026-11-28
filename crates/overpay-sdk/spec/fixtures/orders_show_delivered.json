@@ -42,6 +42,8 @@
     "expected_delivered_at": null,
     "delivery_skew_seconds": null,
     "settlement_tx_hash": "0xe25844b2245d9fb1c892f0c70b9ac80e140117f0c046ab4d25b90d853616c206",
+    "renews_service_lease_id": null,
+    "service_lease": null,
     "delivered_content": "THANK-YOU-CODE-1234",
     "listing": {
       "id": "6922b886-d672-555e-b45a-4fe569125d7b",

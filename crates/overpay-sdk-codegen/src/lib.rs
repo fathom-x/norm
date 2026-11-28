@@ -60,6 +60,11 @@ pub const ENUMS: &[(&str, &str, &str)] = &[
         "/components/schemas/MerchantCreditTransaction/properties/type",
         "The direction of a credit-ledger movement.",
     ),
+    (
+        "ServiceLeaseStatus",
+        "/components/schemas/ServiceLeaseStatus",
+        "A service lease's lifecycle state (`order.service_lease.status`).",
+    ),
 ];
 
 const HTTP_METHODS: &[&str] = &["get", "put", "post", "delete", "patch"];

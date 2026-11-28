@@ -42,6 +42,8 @@
       "expected_delivered_at": null,
       "delivery_skew_seconds": null,
       "settlement_tx_hash": "0x255addca66ad2d8f8888d4c411d27b66d7bfe6d151aedb01f929621f159869cb",
+      "renews_service_lease_id": null,
+      "service_lease": null,
       "listing": {
         "id": "6922b886-d672-555e-b45a-4fe569125d7b",
         "title": "Wireless Headphones"
