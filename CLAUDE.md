@@ -23,7 +23,7 @@ crates/
   owallet-db/       rusqlite + Database; reads existing Python DBs
   owallet-config/   .owallet dotenv resolution, --prod/--dev/--staging
   owallet-overpay/  owallet's adapter over overpay-sdk (raw passthroughs, compat models)
-  owallet-evm/      alloy 0.7 wrapper (ERC-20 USDC + chain table)
+  owallet-evm/      alloy 1.x wrapper (ERC-20 USDC + chain table)
   owallet-zcash/    librustzcash wrapper (Orchard-only: receive/sync/balance/send)
   owallet-mcp/      JSON-RPC 2.0 MCP transport + tool registry
   owallet-http/     axum router: dashboard + OAuth AS + /mcp mount
@@ -244,7 +244,7 @@ TMP=$(mktemp -d) OWALLET_PASSWORD=pw OWALLET_DB_PATH=$TMP/test.db \
   by one final redemption; same soft semantics as the ledger). The day
   boundary follows the wallet-wide **timezone setting** (`settings` key
   `timezone`, IANA name, default UTC; `time-tz` bundles the tz database
-  and is compatible with the workspace's `time =0.3.37` pin) — set from
+  and works with the workspace's `time` 0.3) — set from
   the dashboard's "Time zone" card (`POST /wallet/settings/timezone`),
   validated by `owallet_db::timezone_is_valid`; it governs the budget
   window and dashboard timestamp display (`owallet-http/src/timefmt.rs`
@@ -417,7 +417,7 @@ TMP=$(mktemp -d) OWALLET_PASSWORD=pw OWALLET_DB_PATH=$TMP/test.db \
   from the same BIP-39 seed (`owallet_crypto::bip39_seed_from_stored` →
   `UnifiedSpendingKey::from_seed` → `default_address(UnifiedAddressRequest::ORCHARD)`).
   Send = ZIP-321 propose/create with `StandardFeeRule::Zip317`,
-  `ShieldedProtocol::Orchard`, `LocalTxProver::bundled()`.
+  `ShieldedPool::Orchard`, `LocalTxProver::bundled()`.
 
 - **Data files live in the wallet's #310 per-`npub` state dir.**
   `owallet_zcash::data_dir_for(npub)` → `<data dir>/<npub>/zcash/` (`0700`),
@@ -445,8 +445,12 @@ TMP=$(mktemp -d) OWALLET_PASSWORD=pw OWALLET_DB_PATH=$TMP/test.db \
   `enable_all`) so it's fine directly.
 
 - **Version pins.** The `zcash_*` set is a lockstep release train pinned
-  to zkv's versions (do not mix minors). `zcash_client_backend 0.22` pins
-  `time-core =0.1.2`, so the whole workspace pins `time =0.3.37`. And
+  to zkv's versions (do not mix minors); currently `zcash_client_backend
+  0.24` / `zcash_client_sqlite 0.22`. (0.23 pinned `time-core =0.1.2`, which
+  held the workspace on `time =0.3.37`; 0.24 dropped that pin.) The zcash
+  crates also pin a `digest 0.11` pre-release (via `zcash_script` → `bip32`),
+  which holds alloy-core at 1.5 — see the `alloy-sol-type-parser` note in
+  `owallet-evm/Cargo.toml`. And
   `zcash_client_sqlite` needs `rusqlite 0.37`, so the workspace bumped off
   0.31 — there can be only one `libsqlite3-sys` (`links = "sqlite3"`).
   owallet-zcash's rusqlite enables `bundled-sqlcipher` (links system
@@ -465,10 +469,11 @@ TMP=$(mktemp -d) OWALLET_PASSWORD=pw OWALLET_DB_PATH=$TMP/test.db \
   The `from_byte_array` API exists in later versions but not 0.29 —
   pin matters.
 
-- **alloy 0.7 ProviderBuilder.** Must call
-  `.with_recommended_fillers()` before `.wallet(...)` for
-  `send_transaction` to auto-populate nonce / gas / EIP-1559 fees.
-  Without it you get a "missing properties" `local usage error`. See
+- **alloy 1.x ProviderBuilder.** `ProviderBuilder::new()` already
+  includes the recommended fillers (nonce / gas / EIP-1559 fees / chain
+  id), so `.wallet(...).connect_http(url)` is enough for
+  `send_transaction` (0.7 needed an explicit `.with_recommended_fillers()`,
+  which 1.x removed; `on_http` became `connect_http`). See
   `crates/owallet-evm/src/usdc.rs`.
 
 - **askama 0.12.** Templates live in `crates/owallet-http/templates/`

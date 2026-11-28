@@ -329,9 +329,8 @@ the one deliberate exception — plaintext JSON at `<npub>/orders/` since
 it's regenerable via `sync_purchases` and read without unlocking. (Chain
 sync state is not wired yet.)
 
-**USDC send.** `send_usdc` (CLI + MCP tool) goes through `alloy` with
-`with_recommended_fillers`, which auto-populates nonce / gas / EIP-1559
-fees. The supported chains are Ethereum, Base, Base Sepolia, Optimism,
+**USDC send.** `send_usdc` (CLI + MCP tool) goes through `alloy`, whose default
+provider fillers auto-populate nonce / gas / EIP-1559 fees. The supported chains are Ethereum, Base, Base Sepolia, Optimism,
 Polygon, and Arbitrum One — the USDC contract address and decimals per
 chain are hard-coded in `owallet-evm::chains`.
 

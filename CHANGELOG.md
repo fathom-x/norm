@@ -4,6 +4,24 @@ All notable changes to the Rust port of `owallet` are documented here.
 
 ## Unreleased
 
+### Dependency security updates
+
+- `rustls` 0.23.46 and `quinn-proto` 0.11.19 (advisories in TLS 1.3
+  handshake handling, session `Debug` output, certificate decompression
+  and QUIC stream reassembly).
+- `time` 0.3.55, off the `=0.3.37` pin (stack-exhaustion DoS when
+  parsing). This moves the zcash crates forward one release
+  (`zcash_client_backend` 0.24, `zcash_client_sqlite` 0.22, `orchard` 0.15,
+  `zcash_primitives`/`zcash_proofs` 0.30, `zcash_keys` 0.16,
+  `zcash_protocol` 0.10, `zcash_address` 0.13, `zip321` 0.9), since 0.23
+  pinned `time-core`. `send_zcash` passes the new `SpendPolicy::default()`
+  (all shielded pools, no transparent spends, as before) and no input lock.
+- `alloy` 0.7 → 1.x, which takes `lru` to 0.16.4 (`IterMut` soundness
+  fix). No behavior change: the default provider fillers replace
+  `with_recommended_fillers`.
+- MSRV is now 1.91 (alloy 1.8; `time` 0.3.47+ and the zcash crates need
+  1.88). Every build already uses the latest stable toolchain.
+
 ### `/v1` follows the inference seller's rename to "AI Inference"
 
 - The inference seller bot was renamed: its seller slug is now
