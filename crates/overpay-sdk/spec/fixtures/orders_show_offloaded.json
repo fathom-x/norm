@@ -42,6 +42,8 @@
     "expected_delivered_at": null,
     "delivery_skew_seconds": null,
     "settlement_tx_hash": "0xcf8fc4a1fb2cbc63d2a94b7590431a9000456915e0a30a30bf82d3e984bab1ca",
+    "renews_service_lease_id": null,
+    "service_lease": null,
     "delivered_content_url": "http://www.example.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MSwicHVyIjoiYmxvYl9pZCJ9fQ==--0f4852dfc8959d77fc104ebc2c89f7166a7f76cb/result.bin?disposition=attachment",
     "delivered_content_byte_size": 20,
     "delivered_content_filename": "result.bin",

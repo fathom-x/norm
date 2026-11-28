@@ -27,6 +27,7 @@ const IMPLEMENTED: &[(&str, &str)] = &[
     ("acceptQuote", "orders().accept_quote"),
     ("declineQuote", "orders().decline_quote"),
     ("updateCheckout", "orders().update_checkout"),
+    ("renewServiceLease", "orders().renew"),
     ("createSpendAuthorization", "spend_authorizations().create"),
     ("getSpendAuthorization", "spend_authorizations().get"),
     ("closeSpendAuthorization", "spend_authorizations().close"),
@@ -129,7 +130,7 @@ fn every_fixture_round_trips_through_its_model() {
             "getOrder" | "acceptQuote" | "declineQuote" | "updateCheckout" => {
                 roundtrip::<Order>(file, &body, data)
             }
-            "createOrder" => roundtrip::<CreatedOrder>(file, &body, whole),
+            "createOrder" | "renewServiceLease" => roundtrip::<CreatedOrder>(file, &body, whole),
             "createSpendAuthorization" | "getSpendAuthorization" | "closeSpendAuthorization" => {
                 roundtrip::<SpendAuthorization>(file, &body, data);
             }
@@ -233,7 +234,7 @@ fn every_cents_field_accepts_a_fraction() {
             "getOrder" | "acceptQuote" | "declineQuote" | "updateCheckout" => {
                 roundtrip::<Order>(file, &body, data)
             }
-            "createOrder" => roundtrip::<CreatedOrder>(file, &body, whole),
+            "createOrder" | "renewServiceLease" => roundtrip::<CreatedOrder>(file, &body, whole),
             "createSpendAuthorization" | "getSpendAuthorization" | "closeSpendAuthorization" => {
                 roundtrip::<SpendAuthorization>(file, &body, data);
             }

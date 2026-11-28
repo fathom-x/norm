@@ -4,6 +4,16 @@ All notable changes to the Rust port of `owallet` are documented here.
 
 ## Unreleased
 
+### The SDK renews service leases
+
+- In `overpay-sdk`: `OrdersApi::renew` for the buyer API's new `POST
+  /api/v1/orders/{id}/renew` (another term of a service lease, paid with
+  credits in the same call, under an automatic `Idempotency-Key`), the
+  typed `Order::service_lease` (`ServiceLease`, with `ServiceLeaseStatus`)
+  and `Order::renews_service_lease_id`, the `not_renewable` error code and
+  the new contract fixtures. owallet's tools don't renew leases yet; the
+  MCP `get_order` projection doesn't carry the lease either.
+
 ### `--staging` takes its Overpay URL from the environment only
 
 - dev-envs builds no longer carry a built-in staging Overpay URL

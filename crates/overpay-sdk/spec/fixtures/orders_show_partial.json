@@ -42,6 +42,8 @@
     "expected_delivered_at": null,
     "delivery_skew_seconds": null,
     "settlement_tx_hash": "0xff2a97483fd530596dcc799ff64d5f5e386a033f3c644cdba090f84b2ba06a1e",
+    "renews_service_lease_id": null,
+    "service_lease": null,
     "delivered_content": null,
     "partial_seq": 1,
     "partial_content": "The answer so far",

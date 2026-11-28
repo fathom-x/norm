@@ -47,6 +47,8 @@
     "expected_delivered_at": null,
     "delivery_skew_seconds": null,
     "settlement_tx_hash": null,
+    "renews_service_lease_id": null,
+    "service_lease": null,
     "delivered_content": null,
     "listing": {
       "id": "040d9900-5773-4dff-afb5-47e5fae11e3a",

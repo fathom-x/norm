@@ -4,6 +4,7 @@ use serde_json::{Map, Value};
 use super::common::Cents;
 use crate::generated::{
     FulfillmentStatus, PaymentOutcomeStatus, PaymentStatus, RefundStatus, RejectionReason,
+    ServiceLeaseStatus,
 };
 
 /// An order. List responses carry the summary fields; `orders().get` (and
@@ -57,6 +58,13 @@ pub struct Order {
     pub estimated_delivery_at: Option<String>,
     pub delivery_skew_seconds: Option<i64>,
     pub settlement_tx_hash: Option<String>,
+    /// On a `service_renewal` order, the lease it bought another term of.
+    #[serde(default)]
+    pub renews_service_lease_id: Option<String>,
+    /// The service lease this order provisioned or extended; `None` on
+    /// ordinary orders and while a renewal's re-provision is pending.
+    #[serde(default)]
+    pub service_lease: Option<ServiceLease>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listing: Option<OrderListingRef>,
 
@@ -113,6 +121,56 @@ impl FulfillmentStatus {
     #[must_use]
     pub fn is_terminal(&self) -> bool {
         Self::TERMINAL.contains(self)
+    }
+}
+
+/// The service lease an order provisioned or extended (a `service_lease`
+/// listing). Renew it with [`crate::OrdersApi::renew`].
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServiceLease {
+    pub id: String,
+    pub status: ServiceLeaseStatus,
+    /// What the service is, e.g. `http_logger`, `inbound_email`, `server`.
+    pub kind: Option<String>,
+    /// One term; a renewal extends the lease by this much.
+    pub term_minutes: i64,
+    /// How many times the lease has been extended in place.
+    pub renewal_count: i64,
+    pub started_at: Option<String>,
+    pub expires_at: Option<String>,
+    /// When an expired lease's feed is archived.
+    pub read_only_until: Option<String>,
+    /// The lapsed lease this one was re-provisioned to replace.
+    pub renews_service_lease_id: Option<String>,
+    /// Whether the order can be renewed.
+    pub renewable: bool,
+    /// Detail only: how to reach the resource (`{"type": "url", "url": …}`,
+    /// an inbox, a server's connection details); null once expired.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "super::double_option"
+    )]
+    pub handle: Option<Option<Value>>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl ServiceLease {
+    /// Running, and so extended in place by a renewal.
+    #[must_use]
+    pub fn is_live(&self) -> bool {
+        matches!(
+            self.status,
+            ServiceLeaseStatus::Active | ServiceLeaseStatus::Expiring
+        )
+    }
+
+    /// The access handle, when the response carries one.
+    #[must_use]
+    pub fn handle(&self) -> Option<&Value> {
+        self.handle.as_ref()?.as_ref()
     }
 }
 

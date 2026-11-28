@@ -1,0 +1,73 @@
+{
+  "data": {
+    "id": "54929e5e-55e2-4e0f-b7ab-7b50eb3bf07b",
+    "payment_status": "paid",
+    "fulfillment_status": "delivered",
+    "product_title": "Renewable Server",
+    "free": false,
+    "product_price_cents": 500,
+    "product_price_usd": "$5.00",
+    "total_usd_cents": 500,
+    "total_usd": "$5.00",
+    "settled_amount_cents": 500,
+    "refunded_cents": 0,
+    "refund_status": "none",
+    "fulfillment_error": null,
+    "authorized_cents": 500,
+    "captured_cents": null,
+    "released_cents": 0,
+    "rejection": null,
+    "spend_authorization_id": null,
+    "seller_revenue_cents": 500,
+    "platform_fee_cents": 0,
+    "platform_fee_usd": "$0.00",
+    "buyer_note": null,
+    "variant_key": null,
+    "client_session_id": null,
+    "quantity": 1,
+    "quote": null,
+    "checkout": {
+      "required": false,
+      "complete": true,
+      "data": null
+    },
+    "order_url": "http://www.example.com/orders/54929e5e-55e2-4e0f-b7ab-7b50eb3bf07b",
+    "delivered_content_type": null,
+    "tracking_number": null,
+    "carrier": null,
+    "tracking_url": null,
+    "created_at": "2026-10-25T22:22:45.226Z",
+    "paid_at": "2026-10-25T22:22:45.246Z",
+    "delivered_at": "2026-10-25T22:22:45.255Z",
+    "expected_delivered_at": null,
+    "delivery_skew_seconds": null,
+    "settlement_tx_hash": null,
+    "renews_service_lease_id": "066bdc64-fcc7-477b-84d9-023056a1504c",
+    "service_lease": {
+      "id": "066bdc64-fcc7-477b-84d9-023056a1504c",
+      "status": "active",
+      "kind": "server",
+      "term_minutes": 43200,
+      "renewal_count": 1,
+      "started_at": "2026-10-25T22:22:45.208Z",
+      "expires_at": "2026-12-24T22:22:45.208Z",
+      "read_only_until": "2027-01-23T22:22:45.208Z",
+      "renews_service_lease_id": null,
+      "renewable": true,
+      "handle": {
+        "host": "203.0.113.7",
+        "type": "ssh",
+        "user": "agent"
+      }
+    },
+    "delivered_content": null,
+    "listing": {
+      "id": "ec271ed6-5e41-4f55-9e07-084bbc7aeac6",
+      "title": "Renewable Server"
+    }
+  },
+  "payment": {
+    "status": "fully_paid",
+    "amount_redeemed_cents": 500
+  }
+}

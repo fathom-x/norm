@@ -165,7 +165,8 @@ impl CreateOrder {
     }
 }
 
-/// Orders: list, read, place.
+/// Orders: list, read, place, the quote / checkout steps, and renewing a
+/// service lease.
 #[derive(Debug, Clone, Copy)]
 pub struct OrdersApi<'a>(pub(crate) &'a Client);
 
@@ -259,6 +260,31 @@ impl OrdersApi<'_> {
         let request = Request::post("/api/v1/orders")
             .json(order.body())
             .idempotency_key(key);
+        Ok(Response::new(self.0.execute(request, auth).await?))
+    }
+
+    /// Buy another term of the service lease order `id` holds (or
+    /// renewed): a new prepaid `service_renewal` order, paid with credits
+    /// in the same request when `pay_with_credits`. Paid, a live lease is
+    /// extended in place (the renewal's `service_lease.expires_at` is the
+    /// new expiry); a lapsed one is re-provisioned by the seller
+    /// (`awaiting_seller`, the new lease appearing once active). 422
+    /// `not_renewable` when it can't be renewed. Retried under an
+    /// automatic `Idempotency-Key`, so a retry never buys a second term.
+    pub async fn renew(
+        &self,
+        id: &str,
+        pay_with_credits: bool,
+        auth: Auth<'_>,
+    ) -> Result<Response<CreatedOrder>, Error> {
+        let body = if pay_with_credits {
+            json!({ "pay": "merchant_credits" })
+        } else {
+            json!({})
+        };
+        let request = Request::post(format!("/api/v1/orders/{}/renew", segment(id)))
+            .json(body)
+            .idempotency_key(self.0.auto_idempotency_key());
         Ok(Response::new(self.0.execute(request, auth).await?))
     }
 }

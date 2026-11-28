@@ -669,6 +669,75 @@
         }
       }
     },
+    "/api/v1/orders/{id}/renew": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "renewServiceLease",
+        "summary": "Buy another term of the service lease an order holds",
+        "description": "`id` is any order in the lease's history: the one that bought it, or\na renewal of it. A new prepaid `service_renewal` order is created for\nthe newest lease in the chain at the listing's current price, with\nthe original checkout carried over. `pay: \"merchant_credits\"` pays\nit in the same request; the outcome is in `payment`, and a failed\npayment leaves the renewal pending (pay it later through\n`POST /api/v1/merchant_credits/{seller_slug}/redeem`).\n\nOnce paid, a live lease (`active`/`expiring`) is extended in place:\nsame handle, same feed, `expires_at` pushed out one term and\n`renewal_count` bumped. The renewal is then `delivered` and its\n`service_lease` is that lease, so a credit-paid renewal shows the\nnew `expires_at` in this response. A lapsed (`expired`) lease is\nre-provisioned by the seller: the renewal is `awaiting_seller` with\na null `service_lease` until the seller activates the new lease,\nwhose `renews_service_lease_id` names the old one.\n\n422 `not_renewable` when the listing isn't a renewable service, the\norder has no lease, the lease failed, was cancelled or archived, or\na renewal of the lapsed lease is already being re-provisioned.\nIdempotent under `Idempotency-Key`: a retried renewal replays\ninstead of buying a second term.\n",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrderId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewServiceLeaseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The renewal order (and, with `pay`, how paying went)",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateOrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "A request with this Idempotency-Key is still running (`idempotency_request_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
     "/api/v1/orders/x402": {
       "post": {
         "tags": [
@@ -3201,6 +3270,7 @@
           "quote_not_active",
           "checkout_invalid",
           "checkout_incomplete",
+          "not_renewable",
           "idempotency_key_invalid",
           "idempotency_key_reused",
           "idempotency_request_in_progress",
@@ -3791,6 +3861,14 @@
             "type": "string",
             "nullable": true
           },
+          "renews_service_lease_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "On a `service_renewal` order, the lease it bought another term of."
+          },
+          "service_lease": {
+            "$ref": "#/components/schemas/ServiceLease"
+          },
           "listing": {
             "$ref": "#/components/schemas/OrderListingRef"
           },
@@ -3875,6 +3953,100 @@
             "nullable": true,
             "additionalProperties": true,
             "description": "Detail only. The checkout data as stored (e.g. `shipping_address`)."
+          }
+        }
+      },
+      "ServiceLeaseStatus": {
+        "type": "string",
+        "description": "`provisioning` until the seller activates it, `active` for the\nterm, `expiring` while a bot-hosted resource is torn down, then\n`expired` (feed read-only until `read_only_until`) and `archived`\n(feed purged). `failed` and `cancelled` are terminal.\n",
+        "enum": [
+          "provisioning",
+          "active",
+          "expiring",
+          "expired",
+          "archived",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "ServiceLease": {
+        "type": "object",
+        "nullable": true,
+        "description": "The service lease this order provisioned or extended (a\n`service_lease` listing): its own lease, or — for a renewal that\nextended a live lease in place — that lease. Null on ordinary\norders, and on a renewal whose re-provisioned lease the seller\nhasn't activated yet.\n",
+        "required": [
+          "id",
+          "status",
+          "kind",
+          "term_minutes",
+          "renewal_count",
+          "started_at",
+          "expires_at",
+          "read_only_until",
+          "renews_service_lease_id",
+          "renewable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ServiceLeaseStatus"
+          },
+          "kind": {
+            "type": "string",
+            "nullable": true,
+            "description": "What the service is, e.g. `http_logger`, `inbound_email`, `server`."
+          },
+          "term_minutes": {
+            "type": "integer",
+            "description": "One term; a renewal extends the lease by this much."
+          },
+          "renewal_count": {
+            "type": "integer",
+            "description": "How many times the lease has been extended in place."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "read_only_until": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When an expired lease's feed is archived."
+          },
+          "renews_service_lease_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "The lapsed lease this one was re-provisioned to replace."
+          },
+          "renewable": {
+            "type": "boolean",
+            "description": "Whether `POST /api/v1/orders/{id}/renew` can buy another term."
+          },
+          "handle": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "Detail only. How to reach the resource — `{type: \"url\", url}`,\n`{type: \"email\", email}`, or a bot-hosted server's connection\ndetails. Null once the lease has expired.\n"
+          }
+        }
+      },
+      "RenewServiceLeaseRequest": {
+        "type": "object",
+        "properties": {
+          "pay": {
+            "type": "string",
+            "enum": [
+              "merchant_credits"
+            ],
+            "description": "Pay for the new term with merchant credits in the same request."
           }
         }
       },

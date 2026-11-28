@@ -536,6 +536,58 @@ async fn create_order_sends_only_what_is_set() {
         .unwrap();
 }
 
+#[tokio::test]
+async fn renew_pays_for_another_term_under_one_idempotency_key() {
+    let fake = FakeOverpay::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1/orders/o1/renew"))
+        .and(body_json(json!({"pay": "merchant_credits"})))
+        .and(header_exists("Idempotency-Key"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(fixture("orders_renew_extended")))
+        .expect(1)
+        .mount(fake.server())
+        .await;
+    let renewed = fake
+        .client()
+        .orders()
+        .renew("o1", true, Auth::Bearer("t"))
+        .await
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(renewed.payment.as_ref().is_some_and(|p| p.is_settled()));
+    let lease = renewed.order.service_lease.as_ref().unwrap();
+    assert!(lease.is_live() && lease.renewable);
+    assert_eq!(lease.renewal_count, 1);
+    assert_eq!(
+        renewed.order.renews_service_lease_id.as_deref(),
+        Some(lease.id.as_str())
+    );
+    assert_eq!(lease.handle().unwrap()["type"], "ssh");
+}
+
+#[tokio::test]
+async fn renew_refusal_carries_its_code() {
+    let fake = FakeOverpay::start().await;
+    fake.mount(
+        "POST",
+        "/api/v1/orders/o1/renew",
+        422,
+        fixture("error_not_renewable"),
+    )
+    .await;
+    let error = fake
+        .client()
+        .orders()
+        .renew("o1", false, Auth::Bearer("t"))
+        .await
+        .unwrap_err();
+    match error {
+        Error::Api(api) => assert_eq!(api.code, Some(ErrorCode::NotRenewable)),
+        other => panic!("expected an API error, got {other:?}"),
+    }
+}
+
 // ---- waiting ----
 
 #[tokio::test]
