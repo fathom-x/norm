@@ -745,7 +745,7 @@
         ],
         "operationId": "createX402Order",
         "summary": "Record an order settled on-chain through the x402 gateway",
-        "description": "Called by the x402 gateway after it settles a payment on-chain; the\norder is born paid. This path does NOT consult merchant credits. Not\nfor buyer clients.\n",
+        "description": "Called by the x402 gateway after it settles a payment on-chain; the\norder is born paid. This path does NOT consult merchant credits. Not\nfor buyer clients. Answers 503 while x402 payments are switched off\n(`X402_ENABLED`).\n",
         "x-overpay-audience": "gateway",
         "security": [
           {
@@ -799,6 +799,16 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "description": "x402 payments are switched off (code `upstream_unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3509,7 +3519,7 @@
           },
           "checkout_url": {
             "type": "string",
-            "description": "x402 gateway checkout URL for this listing."
+            "description": "x402 gateway checkout URL for this listing. Always present; while\nx402 payments are switched off the gateway answers it with 503.\n"
           },
           "delivery_eta": {
             "$ref": "#/components/schemas/DeliveryEta"
