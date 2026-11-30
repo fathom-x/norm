@@ -26,7 +26,8 @@ ss -ltn                                                     # ports in use
   yours alone. The port is derived from the path (8800–9799):
   `norm debug norm | jq .owallet.url` shows it — if it collides with
   something in `ss -ltn`, pick a different `NORM_HOME` path.
-- Never use port 8767/8766/8765 (the real wallet's serve), and don't export
+- Never use port 8765 or 9800–10799 (the real wallet's serves, per Overpay
+  host), and don't export
   `NORM_OWALLET_URL` / `OWALLET_*` (a sandbox ignores them anyway, with a
   stderr notice).
 - tmux: always a private socket (`tmux -S <scratch>/tmux.sock`), never the

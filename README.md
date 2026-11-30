@@ -79,8 +79,9 @@ Load credits either way:
   ```
 
   overpay.com doesn't accept Lightning yet, so for now this works only
-  against staging (`NORM_OWALLET_ENV=staging` with
-  `owallet --staging credits load …`).
+  against another Overpay you point norm at with `OVERPAY_URL` (run the
+  command as `OVERPAY_RAILS_URL_PROD=<that URL> owallet credits load …`,
+  which the sidebar spells out for you).
 
 Your wallet also holds on-chain funds (USDC and ETH on Base, and ZEC — see
 `owallet account`). Those are **not** spent on inference. The key Norm mints
@@ -132,7 +133,7 @@ Norm keeps opencode's configuration surface (`opencode.json`, `.opencode/` dirs,
 | --- | --- |
 | `OWALLET_PASSWORD` | Wallet admin password. Export it to skip the launch prompt. |
 | `NORM_HOME` | Put everything norm owns under one directory (see above). |
-| `NORM_OWALLET_ENV` | `prod` (default, overpay.com), `staging`, or `dev` — picks the Overpay environment and owallet port. `staging` also needs `OVERPAY_RAILS_URL_STAGING` set to the staging server's URL. |
+| `OVERPAY_URL` | The Overpay marketplace norm uses (default `https://overpay.com`). Each Overpay host gets its own owallet port, so `alias norm-staging='OVERPAY_URL=https://<staging host> norm'` runs beside a plain `norm` without the two mixing. Replaces `NORM_OWALLET_ENV`, which still works for now. |
 | `NORM_OWALLET_URL` | Point at an owallet server explicitly. Ignored under `NORM_HOME`. |
 | `NORM_DISABLE=1` | Turn the norm layer off and run as plain opencode. |
 | `NORM_DEBUG=1` | Bootstrap diagnostics on stderr. |

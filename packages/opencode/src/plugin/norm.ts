@@ -80,6 +80,8 @@ export async function NormOwalletPlugin(input: PluginInput): Promise<Hooks> {
       // themselves are left untouched; on any fetch failure the seeded
       // default remains the lone (and always valid) option.
       if (Norm.disabled()) return
+      // The bootstrap may have moved this Overpay host to another port.
+      Norm.repointDefaults(config)
 
       // Send the provider key on the owallet MCP connection too: owallet
       // accepts owk_ bearers on /mcp, binding the session to the key's

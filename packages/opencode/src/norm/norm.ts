@@ -9,6 +9,7 @@ import { Global } from "@opencode-ai/core/global"
 import { NormBudget } from "@opencode-ai/core/norm-budget"
 import { NormPricing } from "@opencode-ai/core/norm-pricing"
 import { NormAgentModels } from "@opencode-ai/core/norm-agent-models"
+import { NormOwalletUrl } from "@opencode-ai/core/norm-owallet-url"
 import type { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 
 // norm is opencode preconfigured for the Overpay owallet-marketplace stack:
@@ -48,28 +49,12 @@ export function disabled() {
   return flag === "1" || flag === "true"
 }
 
-export type OwalletEnv = "prod" | "dev" | "staging"
-
-const DEFAULT_ENV: OwalletEnv = "prod"
-
-// Mirrors owallet-config's built-in per-environment ports.
-const ENV_PORTS: Record<OwalletEnv, string> = { prod: "8765", dev: "8766", staging: "8767" }
-
 /**
- * Which owallet environment norm targets. `NORM_OWALLET_ENV` overrides the
- * default; it picks the default port below and the `--<env>` flag passed to
- * an auto-started `owallet serve`. Prod, the default, is owallet's flagless
- * default and targets overpay.com. The staging/dev flags come from owallet's
- * `dev-envs` feature, still compiled into the bundled release binaries.
- * Staging has no built-in Overpay URL: `NORM_OWALLET_ENV=staging` needs
- * `OVERPAY_RAILS_URL_STAGING` exported too (owallet refuses to start
- * without it).
+ * The Overpay norm talks to (`OVERPAY_URL`, default overpay.com), or
+ * undefined for a legacy `NORM_OWALLET_ENV=staging` with no URL. See
+ * `@opencode-ai/core/norm-owallet-url`, shared with the TUI.
  */
-export function owalletEnv(): OwalletEnv {
-  const env = process.env.NORM_OWALLET_ENV
-  if (env === "prod" || env === "dev" || env === "staging") return env
-  return DEFAULT_ENV
-}
+export const overpayUrl = NormOwalletUrl.overpayUrl
 
 /**
  * `NORM_HOME=/tmp/example` — the sandbox root. Everything norm owns moves
@@ -81,32 +66,11 @@ export function owalletEnv(): OwalletEnv {
  * absolute path (owallet children may run from another cwd), or undefined
  * when unset.
  */
-export function normHome(): string | undefined {
-  const value = process.env.NORM_HOME?.trim()
-  return value ? path.resolve(value) : undefined
-}
+export const normHome = NormOwalletUrl.normHome
 
 /** Where a sandbox keeps owallet's DB, per-wallet state and `*.owallet` config. */
 function sandboxOwalletDir(root: string) {
   return path.join(root, "owallet")
-}
-
-// Sandbox ports live above owallet's own 8765/8766/8767 so a sandbox never
-// lands on the prod/dev/staging default.
-const SANDBOX_PORT_BASE = 8800
-const SANDBOX_PORT_SPAN = 1000
-
-/**
- * The port a sandboxed owallet serves on: derived from the root path, so it is
- * stable across launches (the same sandbox reuses its own serve) and distinct
- * per sandbox. A sandbox must NOT default to the ordinary port — `ensureServer`
- * reuses whatever already answers there, which would quietly hand the sandbox
- * the real wallet's running serve. `NORM_OWALLET_URL` still pins it explicitly.
- */
-function sandboxPort(root: string): string {
-  let hash = 5381
-  for (let i = 0; i < root.length; i++) hash = ((hash * 33) ^ root.charCodeAt(i)) >>> 0
-  return String(SANDBOX_PORT_BASE + (hash % SANDBOX_PORT_SPAN))
 }
 
 // One warning per process for ambient overrides the sandbox refuses.
@@ -162,18 +126,11 @@ export function applySandboxEnv(): void {
 }
 
 /**
- * Base URL of the owallet server. `NORM_OWALLET_URL` overrides the default —
- * except under `NORM_HOME`, where the sandbox's own port (see `sandboxPort`)
- * always wins: a leftover exported URL is exactly how a "sandboxed" norm once
- * ended up talking to the real wallet's serve. `applySandboxEnv` names the
- * ignored override on stderr.
+ * Base URL of the owallet serve: the `NORM_HOME` sandbox's own port, else
+ * `NORM_OWALLET_URL`, else the port for the Overpay host (8765 for
+ * overpay.com, a per-host port otherwise). See `NormOwalletUrl.owalletUrl`.
  */
-export function owalletUrl() {
-  const root = normHome()
-  if (root) return `http://127.0.0.1:${sandboxPort(root)}`
-  if (process.env.NORM_OWALLET_URL) return process.env.NORM_OWALLET_URL.replace(/\/+$/, "")
-  return `http://127.0.0.1:${ENV_PORTS[owalletEnv()]}`
-}
+export const owalletUrl = NormOwalletUrl.owalletUrl
 
 /**
  * The norm config layer, merged in at the *lowest* precedence — every other
@@ -182,8 +139,13 @@ export function owalletUrl() {
  * interchangeable; the `default` model is owallet's catalog-independent
  * sentinel (`GET /v1/models` always offers it first).
  */
+// The owallet base `defaults()` last seeded, so `repointDefaults` can tell a
+// seeded URL from one the user configured.
+let seededBase: string | undefined
+
 export function defaults(): ConfigV1.Info {
   const base = owalletUrl()
+  seededBase = base
   return {
     provider: {
       [PROVIDER_ID]: {
@@ -197,6 +159,22 @@ export function defaults(): ConfigV1.Info {
       [MCP_NAME]: { type: "remote", url: `${base}/mcp`, enabled: true },
     },
   } as ConfigV1.Info
+}
+
+/**
+ * Point the seeded provider and MCP URLs at the current owallet base. The
+ * config is loaded before the bootstrap, so when the bootstrap moved this
+ * Overpay host to another port (its own port was taken), the seeded URLs
+ * still name the old one. URLs the user configured are left alone.
+ */
+export function repointDefaults(config: { provider?: Record<string, any>; mcp?: Record<string, any> }): void {
+  const from = seededBase
+  const to = owalletUrl()
+  if (!from || from === to) return
+  const provider: any = config.provider?.[PROVIDER_ID]
+  if (provider?.options?.baseURL === `${from}/v1`) provider.options.baseURL = `${to}/v1`
+  const mcp: any = config.mcp?.[MCP_NAME]
+  if (mcp?.type === "remote" && mcp.url === `${from}/mcp`) mcp.url = `${to}/mcp`
 }
 
 /**
@@ -450,13 +428,12 @@ async function owalletBinary(): Promise<string | undefined> {
 }
 
 /**
- * `--staging`/`--dev` selector for spawned owallet commands; prod is
- * owallet's flagless default. The staging/dev flags exist in dev-envs
- * builds only — on a public build the child exits immediately with a usage
- * error, which the callers surface as a failed step.
+ * Environment for a spawned `owallet` command: `env` plus the Overpay URL, so
+ * the child talks to the same Overpay as norm. No `--staging`/`--dev` flags:
+ * every command is a flagless owallet pointed at the URL.
  */
-function envFlagArgs(): string[] {
-  return owalletEnv() === "prod" ? [] : [`--${owalletEnv()}`]
+function owalletChildEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return NormOwalletUrl.childEnv(env)
 }
 
 function walletSetupFile() {
@@ -628,8 +605,8 @@ async function autoWalletSetup(
     OWALLET_WALLET_PASSWORD: process.env.OWALLET_WALLET_PASSWORD || password,
   }
   for (const step of ["init", "generate"]) {
-    const args = [...envFlagArgs(), step]
-    const result = await runQuiet(bin, args, env)
+    const args = [step]
+    const result = await runQuiet(bin, args, owalletChildEnv(env))
     if (result.code !== 0) {
       const detail = result.stderr.trim()
       process.stderr.write(
@@ -660,7 +637,7 @@ async function autoWalletSetup(
       "Overpay account (your browser opens to log in and authorize; norm's\n" +
       "provider key is minted automatically afterwards).\n\n",
   )
-  const code = await runInteractive(bin, [...envFlagArgs(), "authorize"], env)
+  const code = await runInteractive(bin, ["authorize"], owalletChildEnv(env))
   await recordOverpayAuthorized(code === 0)
   process.stderr.write(
     code === 0
@@ -754,9 +731,9 @@ export async function firstRunWalletSetup(
   // admin) password and prints the seed phrase on the inherited terminal.
   const env = { ...process.env, OWALLET_PASSWORD: password }
   for (const step of ["init", "generate"]) {
-    const args = [...envFlagArgs(), step]
+    const args = [step]
     process.stderr.write(`\nRunning \`owallet ${args.join(" ")}\`...\n`)
-    const code = await runInteractive(bin, args, env)
+    const code = await runInteractive(bin, args, owalletChildEnv(env))
     if (code !== 0) {
       process.stderr.write(
         `\`owallet ${step}\` exited with code ${code} — norm will offer setup again on the next launch.\n`,
@@ -777,7 +754,7 @@ export async function firstRunWalletSetup(
   // Same mandate as the auto path: a norm wallet gets started by
   // connecting to Overpay. Failed attempts retry on later launches.
   process.stderr.write("\nWallet ready. Connecting to Overpay (your browser opens to authorize)...\n")
-  const authCode = await runInteractive(bin, [...envFlagArgs(), "authorize"], env)
+  const authCode = await runInteractive(bin, ["authorize"], owalletChildEnv(env))
   await recordOverpayAuthorized(authCode === 0)
   process.stderr.write(
     authCode === 0
@@ -868,9 +845,7 @@ export async function ensureOverpayConnected(): Promise<void> {
     "\nnorm needs this wallet connected to Overpay to get started — opening\n" +
       "your browser to authorize...\n",
   )
-  const code = await runInteractive(bin, [...envFlagArgs(), "authorize"], {
-    ...process.env,
-  })
+  const code = await runInteractive(bin, ["authorize"], owalletChildEnv())
   await recordOverpayAuthorized(code === 0)
   process.stderr.write(
     code === 0
@@ -1209,7 +1184,7 @@ async function restartIfStale(base: string): Promise<boolean> {
   const binVer = parseVersion(await binaryVersion(bin))
   if (!binVer) return false
   const runningVer = parseVersion(await serveVersion(base))
-  const port = new URL(base).port || ENV_PORTS[owalletEnv()]
+  const port = new URL(base).port || String(NormOwalletUrl.DEFAULT_PORT)
   const pids = await portListeners(port)
   const older = !runningVer || versionLess(runningVer, binVer)
   const replaced = !older && (await replacedSince(bin, pids))
@@ -1295,16 +1270,88 @@ export function serveEnv(): NodeJS.ProcessEnv {
   return { ...process.env, OWALLET_V1_SESSION_ID: "1" }
 }
 
-async function ensureServer(base: string): Promise<boolean> {
-  return (await startServer(base)).ok
+async function ensureServer(base: string, options: StartOptions = {}): Promise<boolean> {
+  return (await startServer(base, options)).ok
 }
 
 /** Why `owallet serve` is not answering after norm tried to bring it up. */
-export type ServerDown = "remote" | "no-binary" | "no-wallet" | "no-password" | "start-failed"
+export type ServerDown =
+  | "remote"
+  | "no-binary"
+  | "no-wallet"
+  | "no-password"
+  | "start-failed"
+  | "no-overpay-url"
+  | "wrong-overpay"
 export type ServerStart = { ok: true } | { ok: false; reason: ServerDown }
+export type StartOptions = {
+  /**
+   * When the port is held by something else (a serve for another Overpay,
+   * or not owallet at all), move this host to the next free port and record
+   * it. Only at launch, before the provider and MCP URLs are settled
+   * (`repointDefaults`); a restart under a running norm keeps its port.
+   */
+  relocate?: boolean
+}
 
-export async function startServer(base: string): Promise<ServerStart> {
+/**
+ * What answers on `base`, by its /health: `match` (owallet for this
+ * Overpay), `unknown` (owallet too old to say which Overpay, or no /health
+ * at all on the default port, where old serves live), `mismatch` (owallet
+ * for another Overpay), `foreign` (not owallet).
+ */
+export async function serveIdentity(
+  base: string,
+  url: string,
+  timeoutMs = 1500,
+): Promise<"match" | "unknown" | "mismatch" | "foreign"> {
+  const body: any = await fetch(`${base}/health`, { signal: AbortSignal.timeout(timeoutMs) })
+    .then((res) => (res.ok ? res.json() : undefined))
+    .catch(() => undefined)
+  if (body?.name !== "owallet") {
+    // Serves older than /health answer it with an error; only the default
+    // port ever had those, so there it stays "unknown" as before.
+    return new URL(base).port === String(NormOwalletUrl.DEFAULT_PORT) ? "unknown" : "foreign"
+  }
+  if (typeof body.overpay_url !== "string") return "unknown"
+  return NormOwalletUrl.sameOverpay(body.overpay_url, url) ? "match" : "mismatch"
+}
+
+/**
+ * The next port for `url`'s host that is free or already serves it, recorded
+ * for later launches. Undefined when the port is not norm's to choose
+ * (sandbox, `NORM_OWALLET_URL`, overpay.com's fixed 8765) or none is found.
+ */
+async function relocate(url: string, from: string): Promise<string | undefined> {
+  if (normHome() || process.env.NORM_OWALLET_URL?.trim() || NormOwalletUrl.isDefault(url)) return
+  const host = NormOwalletUrl.hostKey(url)
+  const start = Number(new URL(from).port)
+  for (let step = 1; step <= 50; step++) {
+    const port =
+      NormOwalletUrl.HOST_PORT_BASE + ((start - NormOwalletUrl.HOST_PORT_BASE + step) % NormOwalletUrl.HOST_PORT_SPAN)
+    const base = `http://127.0.0.1:${port}`
+    if ((await probe(base, 500)) && (await serveIdentity(base, url, 500)) !== "match") continue
+    NormOwalletUrl.recordPort(host, port)
+    debug(`port ${start} is taken by something else — ${host} now uses ${port}`)
+    return base
+  }
+  return
+}
+
+export async function startServer(base: string, options: StartOptions = {}): Promise<ServerStart> {
+  const url = overpayUrl()
+  if (!url) {
+    debug("NORM_OWALLET_ENV=staging needs a URL: set OVERPAY_URL (or OVERPAY_RAILS_URL_STAGING)")
+    return { ok: false, reason: "no-overpay-url" }
+  }
   if (await probe(base)) {
+    const identity = await serveIdentity(base, url)
+    if (identity === "mismatch" || identity === "foreign") {
+      const moved = options.relocate ? await relocate(url, base) : undefined
+      if (moved) return startServer(moved)
+      debug(`${base} is ${identity === "mismatch" ? "an owallet for another Overpay" : "not owallet"} — not reusing it`)
+      return { ok: false, reason: "wrong-overpay" }
+    }
     if (!(await restartIfStale(base))) return { ok: true }
   }
   if (!isLoopback(base)) {
@@ -1325,15 +1372,15 @@ export async function startServer(base: string): Promise<ServerStart> {
     return { ok: false, reason: "no-password" }
   }
 
-  const port = new URL(base).port || ENV_PORTS[owalletEnv()]
-  const args = [...envFlagArgs(), "serve", "--port", port]
+  const port = new URL(base).port || String(NormOwalletUrl.DEFAULT_PORT)
+  const args = ["serve", "--port", port]
   const child = spawn(bin, args, {
     detached: true,
     stdio: "ignore",
-    env: serveEnv(),
+    env: owalletChildEnv(serveEnv()),
   })
   child.unref()
-  debug(`started \`owallet ${args.join(" ")}\` (pid ${child.pid})`)
+  debug(`started \`owallet ${args.join(" ")}\` for ${url} (pid ${child.pid})`)
 
   // The child unlocks the DB (PBKDF2) before binding; give it a few seconds.
   const deadline = Date.now() + 6000
@@ -1543,7 +1590,7 @@ export async function bootstrap(): Promise<void> {
   // `norm debug norm` reports the same paths.
   if (sandbox) debug(`NORM_HOME=${sandbox} — wallet db ${owalletDbPath()}, owallet ${owalletUrl()}`)
   await applyAutoSetupPassword().catch(() => {})
-  await ensureServer(owalletUrl()).catch((error) => {
+  await ensureServer(owalletUrl(), { relocate: true }).catch((error) => {
     debug("owallet auto-start failed:", error)
     return false
   })
@@ -1577,7 +1624,7 @@ export async function diagnose() {
   const models = key && reachable ? await marketplaceModels() : undefined
   return {
     disabled: disabled(),
-    env: owalletEnv(),
+    overpay_url: overpayUrl() ?? null,
     norm_home: normHome() ?? null,
     data_dir: Global.Path.data,
     owallet: {

@@ -438,15 +438,20 @@ describe("norm defaults", () => {
     ),
   )
 
-  it.instance("NORM_OWALLET_ENV=staging targets owallet's staging port", () =>
+  it.instance("OVERPAY_URL gives another Overpay host its own port", () =>
     withNorm(
       withProcessEnv(
-        "NORM_OWALLET_ENV",
-        "staging",
+        "OVERPAY_URL",
+        "https://staging.example",
         Effect.gen(function* () {
           const config = yield* Config.use.get()
-          expect(config.provider?.overpay?.options?.baseURL).toBe("http://127.0.0.1:8767/v1")
-          expect(config.mcp?.owallet).toMatchObject({ url: "http://127.0.0.1:8767/mcp" })
+          const base = config.provider?.overpay?.options?.baseURL as string
+          // Not overpay.com's 8765: a derived port in 9800-10799, so the two
+          // environments' serves can run side by side.
+          const port = Number(new URL(base).port)
+          expect(port).toBeGreaterThanOrEqual(9800)
+          expect(port).toBeLessThan(10800)
+          expect(config.mcp?.owallet).toMatchObject({ url: base.replace(/\/v1$/, "/mcp") })
         }),
       ),
     ),

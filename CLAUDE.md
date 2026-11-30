@@ -304,19 +304,35 @@ syncs stay cheap:
   nothing in an idle session). Tests: `test/norm/run-wait.test.ts`,
   `packages/tui/test/util/norm-notification.test.ts`.
 
-Env knobs: `NORM_DISABLE=1` (turn the layer off), `NORM_OWALLET_ENV`
-(`prod`/`dev`/`staging` — picks the default port 8765/8766/8767 and the
-`--<env>` flag for auto-started serves; defaults to `prod`, which
-targets overpay.com),
-`NORM_OWALLET_URL` (explicit owallet URL, wins over the env default —
-ignored under `NORM_HOME`),
-`NORM_DEBUG=1` (bootstrap diagnostics on stderr), `NORM_HOME` (sandbox
-root, below). Staging/dev serve
-flags come from owallet's `dev-envs` feature, still compiled into release
-binaries, see `owallet-release.yml`; staging has no built-in Overpay URL,
-so `NORM_OWALLET_ENV=staging` also needs `OVERPAY_RAILS_URL_STAGING`. Tests:
-`packages/opencode/test/config/config.test.ts` (`norm defaults`
-describe block) and `packages/opencode/test/norm/norm.test.ts`.
+Env knobs: `NORM_DISABLE=1` (turn the layer off), `OVERPAY_URL` (the
+Overpay norm uses, default `https://overpay.com`; replaces the
+`--staging`/`--dev` flags), `NORM_OWALLET_URL` (explicit owallet URL, wins
+over the derived one — ignored under `NORM_HOME`), `NORM_DEBUG=1`
+(bootstrap diagnostics on stderr), `NORM_HOME` (sandbox root, below).
+
+**One Overpay URL, one port per host** (`packages/core/src/norm-owallet-url.ts`,
+`NormOwalletUrl`, shared by `norm.ts` and the TUI's owallet widget so the
+two cannot drift; a hand-kept copy in the widget once kept polling the
+staging port after norm moved to prod). Without `OVERPAY_URL`, norm follows
+what a flagless owallet reads (`OVERPAY_RAILS_URL_PROD`, then
+`OVERPAY_RAILS_URL`), then overpay.com. overpay.com serves on 8765; any
+other host on a port in 9800-10799 hashed from its host. Every owallet
+child is flagless and gets the URL as `OVERPAY_RAILS_URL_PROD` (owallet's
+prod config replaces the plain variable with that one at startup).
+Before reusing a running serve, `Norm.startServer` checks the Overpay it
+reports on `/health` (`overpay_url`, owallet from fathom-x/overpay#603):
+an owallet for another Overpay, or something that isn't owallet, is never
+reused. At launch (`bootstrap`, `relocate: true`) norm moves the host to
+the next free port and records it in `owallet-ports.json` in its data
+dir; the plugin's `config` hook then repoints the seeded provider/MCP
+URLs (`Norm.repointDefaults`), since config loads before the bootstrap. A
+restart under a running norm (revive) keeps its port and fails with
+`wrong-overpay` instead. The old `NORM_OWALLET_ENV=staging|dev` still
+maps to `OVERPAY_RAILS_URL_STAGING` / `OVERPAY_RAILS_URL_DEV` (or
+localhost:3001) for now; staging without a URL refuses to start a serve
+(`no-overpay-url`). Release builds of owallet no longer enable
+`dev-envs`. Tests: `packages/opencode/test/config/config.test.ts`
+(`norm defaults` describe block) and `packages/opencode/test/norm/norm.test.ts`.
 
 `NORM_HOME=/tmp/example` puts **everything norm owns** under one
 directory — `data/` (auth.json, the owallet-binary/setup markers, logs),
@@ -325,7 +341,7 @@ owallet's own state and `*.owallet` config, exported to child processes
 as `OWALLET_HOME`/`OWALLET_DB_PATH`/`OWALLET_CONFIG_DIR`), and `bin/`
 (what the installer writes when the same variable is set). The
 auto-started serve also gets its own port, derived from the root path
-(8800-9799): defaulting to 8767 would make `ensureServer` reuse the
+(8800-9799): defaulting to 8765 would make `ensureServer` reuse the
 *real* wallet's running serve and silently undo the isolation. For the
 same reason the sandbox is **absolute**: ambient `OWALLET_HOME` /
 `OWALLET_DB_PATH` / `OWALLET_CONFIG_DIR` pointing outside the root and

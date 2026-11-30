@@ -30,6 +30,10 @@ export function message(reason: Exclude<Norm.ServerDown, "remote">) {
     return "owallet has stopped, and norm cannot find the owallet program to restart it. Run `norm upgrade` to install it again."
   if (reason === "no-wallet")
     return "owallet has stopped, and its wallet database is missing, so norm cannot restart it. Run `norm debug norm` to see where norm expects the wallet."
+  if (reason === "no-overpay-url")
+    return "owallet has stopped, and norm does not know which Overpay to restart it for. Set OVERPAY_URL and open norm again."
+  if (reason === "wrong-overpay")
+    return "owallet has stopped, and its port is now taken by something else. Quit norm and open it again: norm then picks a free port."
   return "owallet has stopped and did not come back when norm restarted it. Run `norm debug norm` to check its setup."
 }
 
