@@ -647,3 +647,24 @@ test("repointDefaults moves seeded URLs to a relocated port and leaves the user'
   expect(config.mcp.owallet.url).toBe(`${after}/mcp`)
   expect(config.mcp.custom.url).toBe(`${before}/mcp`)
 })
+
+test("a build with OVERPAY_URL switching off always uses overpay.com", () => {
+  const g = globalThis as { NORM_OVERPAY_URL_ENABLED?: boolean }
+  process.env.OVERPAY_URL = "https://staging.example"
+  process.env.OVERPAY_RAILS_URL_PROD = "https://other.example"
+  try {
+    g.NORM_OVERPAY_URL_ENABLED = false
+    expect(NormOwalletUrl.switchingEnabled()).toBe(false)
+    expect(Norm.overpayUrl()).toBe("https://overpay.com")
+    expect(Norm.owalletUrl()).toBe("http://127.0.0.1:8765")
+    // The child is told overpay.com outright, so an exported variable can't steer it either.
+    expect(NormOwalletUrl.childEnv({}).OVERPAY_RAILS_URL_PROD).toBe("https://overpay.com")
+    expect(NormOwalletUrl.cliPrefix()).toBe("")
+    g.NORM_OVERPAY_URL_ENABLED = true
+    expect(Norm.overpayUrl()).toBe("https://staging.example")
+  } finally {
+    delete g.NORM_OVERPAY_URL_ENABLED
+  }
+  // Running from source (no build define), switching is on.
+  expect(NormOwalletUrl.switchingEnabled()).toBe(true)
+})

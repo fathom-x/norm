@@ -133,7 +133,7 @@ Norm keeps opencode's configuration surface (`opencode.json`, `.opencode/` dirs,
 | --- | --- |
 | `OWALLET_PASSWORD` | Wallet admin password. Export it to skip the launch prompt. |
 | `NORM_HOME` | Put everything norm owns under one directory (see above). |
-| `OVERPAY_URL` | The Overpay marketplace norm uses (default `https://overpay.com`). Each Overpay host gets its own owallet port, so `alias norm-staging='OVERPAY_URL=https://<staging host> norm'` runs beside a plain `norm` without the two mixing. Replaces `NORM_OWALLET_ENV`, which still works for now. |
+| `OVERPAY_URL` | The Overpay marketplace norm uses (default `https://overpay.com`). Each Overpay host gets its own owallet port, so `alias norm-staging='OVERPAY_URL=https://<staging host> norm'` runs beside a plain `norm` without the two mixing. Replaces `NORM_OWALLET_ENV`, which still works for now. A build made with `NORM_OVERPAY_URL=off` ignores it and always uses overpay.com. |
 | `NORM_OWALLET_URL` | Point at an owallet server explicitly. Ignored under `NORM_HOME`. |
 | `NORM_DISABLE=1` | Turn the norm layer off and run as plain opencode. |
 | `NORM_DEBUG=1` | Bootstrap diagnostics on stderr. |

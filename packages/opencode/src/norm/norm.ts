@@ -1625,6 +1625,7 @@ export async function diagnose() {
   return {
     disabled: disabled(),
     overpay_url: overpayUrl() ?? null,
+    overpay_url_switching: NormOwalletUrl.switchingEnabled(),
     norm_home: normHome() ?? null,
     data_dir: Global.Path.data,
     owallet: {

@@ -163,6 +163,17 @@ if (!skipInstall) {
 // `norm` binary, uploaded to fathom-x/norm releases on bare v* tags.
 const APP = "norm"
 
+// norm fork: whether a build lets users choose the Overpay with OVERPAY_URL
+// (NormOwalletUrl.switchingEnabled). Off pins the binary to overpay.com.
+// Decided per target so platforms can differ later; for now one value for
+// every target, from NORM_OVERPAY_URL=on|off (default on).
+function overpayUrlEnabled(_item: (typeof allTargets)[number]): boolean {
+  const value = (process.env["NORM_OVERPAY_URL"] ?? "on").trim().toLowerCase()
+  if (value === "on") return true
+  if (value === "off") return false
+  throw new Error(`NORM_OVERPAY_URL must be "on" or "off", got "${value}"`)
+}
+
 for (const item of targets) {
   const name = [
     APP,
@@ -174,7 +185,7 @@ for (const item of targets) {
   ]
     .filter(Boolean)
     .join("-")
-  console.log(`building ${name}`)
+  console.log(`building ${name} (OVERPAY_URL ${overpayUrlEnabled(item) ? "on" : "off"})`)
   await $`mkdir -p dist/${name}/bin`
 
   const workerPath = "./src/cli/tui/worker.ts"
@@ -217,6 +228,7 @@ for (const item of targets) {
       OTUI_TREE_SITTER_WORKER_PATH: bunfsRoot + treeSitterWorkerPath,
       OPENCODE_WORKER_PATH: workerPath,
       OPENCODE_CHANNEL: `'${Script.channel}'`,
+      NORM_OVERPAY_URL_ENABLED: JSON.stringify(overpayUrlEnabled(item)),
       OPENCODE_LIBC: item.os === "linux" ? `'${item.abi ?? "glibc"}'` : "",
       ...(item.os === "linux" ? { "process.env.OPENTUI_LIBC": JSON.stringify(item.abi ?? "glibc") } : {}),
     },

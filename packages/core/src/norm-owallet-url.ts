@@ -23,7 +23,24 @@ import { Global } from "./global"
 // Before reusing a running serve, norm checks the Overpay it reports on
 // /health (`Norm.startServer`).
 
+declare global {
+  /** Build-time switch (script/build.ts, `NORM_OVERPAY_URL=on|off`); see `switchingEnabled`. */
+  const NORM_OVERPAY_URL_ENABLED: boolean
+}
+
 export const DEFAULT_OVERPAY_URL = "https://overpay.com"
+
+/**
+ * Whether this build lets the user choose the Overpay (`OVERPAY_URL` and the
+ * older variables below). A compiled norm takes it from the build
+ * (`NORM_OVERPAY_URL=on|off`, decided per target in script/build.ts); a
+ * build with it off always talks to overpay.com, whatever the environment
+ * says. Running from source, it is on. Read on every call, so a test can set
+ * `globalThis.NORM_OVERPAY_URL_ENABLED`.
+ */
+export function switchingEnabled(): boolean {
+  return typeof NORM_OVERPAY_URL_ENABLED === "boolean" ? NORM_OVERPAY_URL_ENABLED : true
+}
 export const DEFAULT_PORT = 8765
 
 // Above the sandbox range (8800-9799), so the two never meet.
@@ -48,8 +65,12 @@ function clean(value: string | undefined) {
  * `OVERPAY_RAILS_URL_DEV` or localhost:3001. Staging has no built-in URL, so
  * without one this returns undefined and norm refuses to start a serve
  * rather than guess.
+ *
+ * In a build with switching off (`switchingEnabled`) it is always
+ * overpay.com.
  */
 export function overpayUrl(): string | undefined {
+  if (!switchingEnabled()) return DEFAULT_OVERPAY_URL
   const explicit = clean(process.env.OVERPAY_URL)
   if (explicit) return explicit
   const legacy = process.env.NORM_OWALLET_ENV

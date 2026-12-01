@@ -331,7 +331,14 @@ restart under a running norm (revive) keeps its port and fails with
 maps to `OVERPAY_RAILS_URL_STAGING` / `OVERPAY_RAILS_URL_DEV` (or
 localhost:3001) for now; staging without a URL refuses to start a serve
 (`no-overpay-url`). Release builds of owallet no longer enable
-`dev-envs`. Tests: `packages/opencode/test/config/config.test.ts`
+`dev-envs`. Whether a norm build honors any of this is a build flag:
+`NORM_OVERPAY_URL=on|off` (default on) at `script/build.ts` becomes the
+`NORM_OVERPAY_URL_ENABLED` define, decided per target
+(`overpayUrlEnabled`, one value for every target for now; set in
+`norm-release.yml`). Off pins the binary to overpay.com
+(`NormOwalletUrl.switchingEnabled`), and owallet children are told
+overpay.com outright. From source it is on; tests flip
+`globalThis.NORM_OVERPAY_URL_ENABLED`. Tests: `packages/opencode/test/config/config.test.ts`
 (`norm defaults` describe block) and `packages/opencode/test/norm/norm.test.ts`.
 
 `NORM_HOME=/tmp/example` puts **everything norm owns** under one
