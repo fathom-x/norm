@@ -86,6 +86,11 @@ async fn health_reports_name_and_version_without_auth() {
     let body: serde_json::Value = res.json();
     assert_eq!(body["name"], "owallet");
     assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
+    // Which Overpay this serve talks to, without a trailing slash, so a
+    // client can tell environments apart before reusing a running serve.
+    let url = body["overpay_url"].as_str().expect("overpay_url");
+    assert!(url.starts_with("http"), "{url}");
+    assert!(!url.ends_with('/'), "{url}");
 }
 
 #[tokio::test]

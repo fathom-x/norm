@@ -44,9 +44,15 @@ use owallet_mcp::McpState;
 /// Build the axum router with just the dashboard routes. The same router
 /// can be driven from `axum_test::TestServer` in integration tests.
 pub fn build_router(state: AppState) -> Router {
+    let overpay_url = state
+        .overpay
+        .base_url()
+        .as_str()
+        .trim_end_matches('/')
+        .to_string();
     dashboard_routes(state.clone())
         .with_state(state)
-        .route("/health", get(health))
+        .route("/health", get(move || health(overpay_url)))
 }
 
 /// EVM config injected into [`build_full_router`]. The MCP `send_usdc`
@@ -149,12 +155,16 @@ pub fn build_full_router(state: AppState, issuer_url: String) -> Router {
 /// reported version to decide whether an already-running serve is older
 /// than the binary on disk (replacing the file doesn't touch the running
 /// process) and should be restarted; serves predating this endpoint are
-/// treated as stale by the same logic. Name and version only — nothing
-/// wallet-specific leaks here.
-async fn health() -> axum::Json<serde_json::Value> {
+/// treated as stale by the same logic. It also names the Overpay this serve
+/// talks to, so a client that finds a serve already running on a port can
+/// tell whether it is the environment it wants before reusing it (norm runs
+/// one serve per Overpay host, on a port derived from the host). Name,
+/// version and that URL only — nothing wallet-specific leaks here.
+async fn health(overpay_url: String) -> axum::Json<serde_json::Value> {
     axum::Json(serde_json::json!({
         "name": "owallet",
         "version": env!("CARGO_PKG_VERSION"),
+        "overpay_url": overpay_url,
     }))
 }
 
