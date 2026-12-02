@@ -68,4 +68,8 @@ jobs:
           # installer's darwin-arm64 and glibc linux-x64 assets). Drop
           # this line to build the full matrix again.
           NORM_BUILD_TARGETS: "linux-x64,darwin-arm64"
+          # Whether users can point norm at another Overpay with OVERPAY_URL.
+          # "off" pins every binary to overpay.com. One value for all
+          # targets for now (script/build.ts, overpayUrlEnabled).
+          NORM_OVERPAY_URL: "on"
         run: ./packages/opencode/script/build.ts

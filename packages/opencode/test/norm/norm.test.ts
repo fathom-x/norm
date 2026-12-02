@@ -5,6 +5,7 @@ import path from "path"
 import fs from "fs/promises"
 import os from "os"
 import { existsSync } from "fs"
+import { NormOwalletUrl } from "@opencode-ai/core/norm-owallet-url"
 
 // The bundled path derives from $HOME and the system path from $PATH, so each
 // test builds a disposable home + PATH and restores the real ones after.
@@ -21,6 +22,11 @@ const SANDBOX_VARS = [
   "OWALLET_HOME",
   "OWALLET_DB_PATH",
   "OWALLET_CONFIG_DIR",
+  "OVERPAY_URL",
+  "OVERPAY_RAILS_URL",
+  "OVERPAY_RAILS_URL_PROD",
+  "OVERPAY_RAILS_URL_STAGING",
+  "NORM_OWALLET_ENV",
 ] as const
 let originalSandbox: Record<string, string | undefined> = {}
 
@@ -40,6 +46,7 @@ beforeEach(async () => {
   for (const key of SANDBOX_VARS) delete process.env[key]
   await fs.rm(path.join(Global.Path.data, "owallet-binary.json"), { force: true })
   await fs.rm(path.join(Global.Path.data, "owallet-setup.json"), { force: true })
+  await fs.rm(path.join(Global.Path.data, "owallet-ports.json"), { force: true })
 })
 
 afterEach(async () => {
@@ -421,8 +428,8 @@ test("harnessNote does not replay a relayed web page to the model", () => {
 })
 
 // A fake owallet: `--version` prints the version in `version`, `serve` runs a
-// real server on the requested port whose /health reports that version and
-// its own pid, so a test can tell a reused serve from a restarted one.
+// real server on the requested port whose /health reports that version, the
+// Overpay it was started for and its own pid, so a test can tell a reused serve from a restarted one.
 async function fakeOwallet(root: string) {
   const bin = path.join(root, "bin", "owallet")
   const server = path.join(root, "fake-serve.ts")
@@ -433,7 +440,9 @@ async function fakeOwallet(root: string) {
     server,
     `const port = Number(process.argv[process.argv.indexOf("--port") + 1])
 const version = (await Bun.file(${JSON.stringify(version)}).text()).trim()
-Bun.serve({ port, hostname: "127.0.0.1", fetch: () => Response.json({ version, pid: process.pid }) })
+// Like owallet: the Overpay comes from OVERPAY_RAILS_URL_PROD, which norm sets.
+const overpay_url = process.env.OVERPAY_RAILS_URL_PROD
+Bun.serve({ port, hostname: "127.0.0.1", fetch: () => Response.json({ name: "owallet", version, overpay_url, pid: process.pid }) })
 `,
   )
   await fs.mkdir(path.dirname(bin), { recursive: true })
@@ -505,3 +514,157 @@ test("a running serve is replaced when the binary on disk is newer, same version
     else process.env.OWALLET_PASSWORD = originalPassword
   }
 }, 30_000)
+
+test("OVERPAY_URL picks the Overpay and the serve's port", () => {
+  // overpay.com, by default or by name, keeps owallet's 8765.
+  expect(Norm.overpayUrl()).toBe("https://overpay.com")
+  expect(Norm.owalletUrl()).toBe("http://127.0.0.1:8765")
+  process.env.OVERPAY_URL = "https://overpay.com/"
+  expect(Norm.owalletUrl()).toBe("http://127.0.0.1:8765")
+
+  // Any other host gets a port of its own, the same on every launch, and
+  // different hosts land apart.
+  process.env.OVERPAY_URL = "https://staging.example/"
+  expect(Norm.overpayUrl()).toBe("https://staging.example")
+  const staging = Norm.owalletUrl()
+  const port = Number(new URL(staging).port)
+  expect(port).toBeGreaterThanOrEqual(9800)
+  expect(port).toBeLessThan(10800)
+  expect(Norm.owalletUrl()).toBe(staging)
+  process.env.OVERPAY_URL = "http://localhost:3001"
+  expect(Norm.owalletUrl()).not.toBe(staging)
+
+  // NORM_OWALLET_URL still pins it.
+  process.env.NORM_OWALLET_URL = "http://127.0.0.1:9999/"
+  expect(Norm.owalletUrl()).toBe("http://127.0.0.1:9999")
+})
+
+test("without OVERPAY_URL norm follows the URL a flagless owallet would read", () => {
+  process.env.OVERPAY_RAILS_URL = "https://plain.example"
+  expect(Norm.overpayUrl()).toBe("https://plain.example")
+  process.env.OVERPAY_RAILS_URL_PROD = "https://prod-suffixed.example"
+  expect(Norm.overpayUrl()).toBe("https://prod-suffixed.example")
+  process.env.OVERPAY_URL = "https://explicit.example"
+  expect(Norm.overpayUrl()).toBe("https://explicit.example")
+})
+
+test("the old NORM_OWALLET_ENV still chooses, but staging needs its URL", () => {
+  process.env.NORM_OWALLET_ENV = "dev"
+  expect(Norm.overpayUrl()).toBe("http://localhost:3001")
+  process.env.NORM_OWALLET_ENV = "staging"
+  expect(Norm.overpayUrl()).toBeUndefined()
+  process.env.OVERPAY_RAILS_URL_STAGING = "https://staging.example"
+  expect(Norm.overpayUrl()).toBe("https://staging.example")
+  expect(Norm.owalletUrl()).toBe(`http://127.0.0.1:${NormOwalletUrl.hashedPort("staging.example")}`)
+})
+
+test("owallet children get the URL a flagless owallet reads, never a --staging flag", () => {
+  process.env.OVERPAY_URL = "https://staging.example"
+  const env = NormOwalletUrl.childEnv({ PATH: "/bin" })
+  // owallet's built-in prod config replaces the plain variable with the
+  // _PROD one at startup, so both are set.
+  expect(env.OVERPAY_RAILS_URL_PROD).toBe("https://staging.example")
+  expect(env.OVERPAY_RAILS_URL).toBe("https://staging.example")
+  expect(env.PATH).toBe("/bin")
+  expect(NormOwalletUrl.cliPrefix()).toBe("OVERPAY_RAILS_URL_PROD=https://staging.example ")
+  delete process.env.OVERPAY_URL
+  expect(NormOwalletUrl.cliPrefix()).toBe("")
+})
+
+function fakeHealth(port: number, body: unknown) {
+  return Bun.serve({
+    port,
+    hostname: "127.0.0.1",
+    fetch: (req) =>
+      new URL(req.url).pathname === "/health" ? Response.json(body) : new Response("not found", { status: 404 }),
+  })
+}
+
+test("a serve is only reused when it reports the same Overpay", async () => {
+  process.env.OVERPAY_URL = "https://staging.example"
+  const base = Norm.owalletUrl()
+  const port = Number(new URL(base).port)
+  const other = fakeHealth(port, { name: "owallet", version: "9.9.9", overpay_url: "https://overpay.com" })
+  try {
+    expect(await Norm.serveIdentity(base, "https://staging.example")).toBe("mismatch")
+    expect(await Norm.serveIdentity(base, "https://overpay.com")).toBe("match")
+    // Without relocating (a restart under a running norm) it refuses outright.
+    expect(await Norm.startServer(base)).toEqual({ ok: false, reason: "wrong-overpay" })
+  } finally {
+    other.stop(true)
+  }
+
+  const foreign = fakeHealth(port, { hello: "world" })
+  try {
+    expect(await Norm.serveIdentity(base, "https://staging.example")).toBe("foreign")
+  } finally {
+    foreign.stop(true)
+  }
+
+  // An owallet too old to say which Overpay it serves is reused as before.
+  const old = fakeHealth(port, { name: "owallet", version: "0.0.1" })
+  try {
+    expect(await Norm.serveIdentity(base, "https://staging.example")).toBe("unknown")
+  } finally {
+    old.stop(true)
+  }
+})
+
+test("at launch a taken port moves the host to the next free one, recorded for later launches", async () => {
+  process.env.OVERPAY_URL = "https://staging.example"
+  const host = NormOwalletUrl.hostKey("https://staging.example")
+  const base = Norm.owalletUrl()
+  const port = Number(new URL(base).port)
+  const squatter = fakeHealth(port, { name: "owallet", version: "9.9.9", overpay_url: "https://overpay.com" })
+  try {
+    // No owallet binary here, so the start itself fails, but only after the move.
+    const result = await Norm.startServer(base, { relocate: true })
+    expect(result).toEqual({ ok: false, reason: "no-binary" })
+    const moved = NormOwalletUrl.recordedPort(host)
+    expect(moved).toBeDefined()
+    expect(moved).not.toBe(port)
+    expect(Norm.owalletUrl()).toBe(`http://127.0.0.1:${moved}`)
+
+  } finally {
+    squatter.stop(true)
+  }
+  // Recording the hashed port again clears the record.
+  NormOwalletUrl.recordPort(host, port)
+  expect(NormOwalletUrl.recordedPort(host)).toBeUndefined()
+})
+
+test("repointDefaults moves seeded URLs to a relocated port and leaves the user's alone", () => {
+  process.env.OVERPAY_URL = "https://staging.example"
+  const host = NormOwalletUrl.hostKey("https://staging.example")
+  const before = Norm.owalletUrl()
+  const config: any = Norm.defaults()
+  config.mcp.custom = { type: "remote", url: `${before}/mcp` }
+  NormOwalletUrl.recordPort(host, NormOwalletUrl.hashedPort(host) === 10799 ? 9800 : NormOwalletUrl.hashedPort(host) + 1)
+  const after = Norm.owalletUrl()
+  expect(after).not.toBe(before)
+  Norm.repointDefaults(config)
+  expect(config.provider.overpay.options.baseURL).toBe(`${after}/v1`)
+  expect(config.mcp.owallet.url).toBe(`${after}/mcp`)
+  expect(config.mcp.custom.url).toBe(`${before}/mcp`)
+})
+
+test("a build with OVERPAY_URL switching off always uses overpay.com", () => {
+  const g = globalThis as { NORM_OVERPAY_URL_ENABLED?: boolean }
+  process.env.OVERPAY_URL = "https://staging.example"
+  process.env.OVERPAY_RAILS_URL_PROD = "https://other.example"
+  try {
+    g.NORM_OVERPAY_URL_ENABLED = false
+    expect(NormOwalletUrl.switchingEnabled()).toBe(false)
+    expect(Norm.overpayUrl()).toBe("https://overpay.com")
+    expect(Norm.owalletUrl()).toBe("http://127.0.0.1:8765")
+    // The child is told overpay.com outright, so an exported variable can't steer it either.
+    expect(NormOwalletUrl.childEnv({}).OVERPAY_RAILS_URL_PROD).toBe("https://overpay.com")
+    expect(NormOwalletUrl.cliPrefix()).toBe("")
+    g.NORM_OVERPAY_URL_ENABLED = true
+    expect(Norm.overpayUrl()).toBe("https://staging.example")
+  } finally {
+    delete g.NORM_OVERPAY_URL_ENABLED
+  }
+  // Running from source (no build define), switching is on.
+  expect(NormOwalletUrl.switchingEnabled()).toBe(true)
+})

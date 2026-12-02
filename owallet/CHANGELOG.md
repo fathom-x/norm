@@ -4,6 +4,14 @@ All notable changes to the Rust port of `owallet` are documented here.
 
 ## Unreleased
 
+### `/health` names the serve's Overpay
+
+- `GET /health` also returns `overpay_url`, the marketplace this serve
+  talks to (no trailing slash). Still unauthenticated and still nothing
+  wallet-specific. A client that finds a serve already listening can
+  check it is the environment it wants before reusing it; norm uses it to
+  run one serve per Overpay host without ever reusing another host's.
+
 ### `--staging` takes its Overpay URL from the environment only
 
 - dev-envs builds no longer carry a built-in staging Overpay URL

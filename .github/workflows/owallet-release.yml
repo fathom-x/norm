@@ -70,18 +70,17 @@ jobs:
         if: matrix.cross
         run: cargo install cross --locked
 
-      # Build with `dev-envs` so the bundled binary keeps the --dev/--staging
-      # selectors (and the baked-in staging Overpay URL) that
-      # NORM_OWALLET_ENV=staging relies on. Norm itself defaults to prod.
+      # No `dev-envs`: users get no --dev/--staging selectors. norm picks the
+      # Overpay with OVERPAY_URL and hands it to a flagless owallet.
       - name: Build (cross)
         if: matrix.cross
         working-directory: owallet
-        run: cross build --profile dist --target ${{ matrix.target }} -p owallet --features dev-envs
+        run: cross build --profile dist --target ${{ matrix.target }} -p owallet
 
       - name: Build (cargo)
         if: ${{ !matrix.cross }}
         working-directory: owallet
-        run: cargo build --profile dist --target ${{ matrix.target }} -p owallet --features dev-envs
+        run: cargo build --profile dist --target ${{ matrix.target }} -p owallet
 
       - name: Determine version
         id: version
