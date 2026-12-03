@@ -111,6 +111,18 @@
     "operation": "redeemMerchantCredits",
     "status": 422
   },
+  "orders_show_service_lease.json": {
+    "operation": "getOrder",
+    "status": 200
+  },
+  "orders_renew_extended.json": {
+    "operation": "renewServiceLease",
+    "status": 201
+  },
+  "error_not_renewable.json": {
+    "operation": "renewServiceLease",
+    "status": 422
+  },
   "orders_show_offloaded.json": {
     "operation": "getOrder",
     "status": 200

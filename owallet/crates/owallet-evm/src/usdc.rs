@@ -88,10 +88,9 @@ pub async fn send_usdc(
     let url = rpc_url
         .parse()
         .map_err(|e: url::ParseError| EvmError::Transport(format!("rpc url: {e}")))?;
-    let provider = ProviderBuilder::new()
-        .with_recommended_fillers()
-        .wallet(wallet)
-        .on_http(url);
+    // alloy 1.x's `ProviderBuilder::new()` already includes the recommended
+    // fillers (nonce, gas, EIP-1559 fees, chain id).
+    let provider = ProviderBuilder::new().wallet(wallet).connect_http(url);
 
     // Encode `transfer(to, value)` calldata.
     let calldata = IERC20::transferCall {
@@ -141,7 +140,7 @@ pub async fn eth_balance(rpc_url: &str, account: &str) -> Result<U256, EvmError>
     let url = rpc_url
         .parse()
         .map_err(|e: url::ParseError| EvmError::Transport(format!("rpc url: {e}")))?;
-    let provider = ProviderBuilder::new().on_http(url);
+    let provider = ProviderBuilder::new().connect_http(url);
     provider
         .get_balance(account)
         .await
@@ -165,17 +164,17 @@ pub async fn usdc_balance(
     let url = rpc_url
         .parse()
         .map_err(|e: url::ParseError| EvmError::Transport(format!("rpc url: {e}")))?;
-    let provider = ProviderBuilder::new().on_http(url);
+    let provider = ProviderBuilder::new().connect_http(url);
 
     let calldata = IERC20::balanceOfCall { account }.abi_encode();
     let tx = TransactionRequest::default()
         .with_to(usdc)
         .with_input(calldata);
     let raw = provider
-        .call(&tx)
+        .call(tx)
         .await
         .map_err(|e| EvmError::Transport(e.to_string()))?;
-    let decoded = U256::abi_decode(raw.as_ref(), true)
+    let decoded = U256::abi_decode(raw.as_ref())
         .map_err(|e| EvmError::Transport(format!("decode balanceOf: {e}")))?;
     Ok(decoded)
 }

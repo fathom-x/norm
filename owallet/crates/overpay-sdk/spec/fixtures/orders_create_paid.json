@@ -41,6 +41,8 @@
     "expected_delivered_at": null,
     "delivery_skew_seconds": null,
     "settlement_tx_hash": null,
+    "renews_service_lease_id": null,
+    "service_lease": null,
     "listing": {
       "id": "ac11b830-7f25-4545-b53f-f334454495ff",
       "title": "Metered inference"

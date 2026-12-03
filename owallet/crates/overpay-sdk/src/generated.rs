@@ -41,6 +41,7 @@ string_enum! {
         QuoteNotActive = "quote_not_active",
         CheckoutInvalid = "checkout_invalid",
         CheckoutIncomplete = "checkout_incomplete",
+        NotRenewable = "not_renewable",
         IdempotencyKeyInvalid = "idempotency_key_invalid",
         IdempotencyKeyReused = "idempotency_key_reused",
         IdempotencyRequestInProgress = "idempotency_request_in_progress",
@@ -140,6 +141,19 @@ string_enum! {
     }
 }
 
+string_enum! {
+    /// A service lease's lifecycle state (`order.service_lease.status`).
+    ServiceLeaseStatus {
+        Provisioning = "provisioning",
+        Active = "active",
+        Expiring = "expiring",
+        Expired = "expired",
+        Archived = "archived",
+        Failed = "failed",
+        Cancelled = "cancelled",
+    }
+}
+
 /// Every operation in the spec, by path.
 pub const OPERATIONS: &[Operation] = &[
     Operation { id: "getOAuthMetadata", method: "GET", path: "/.well-known/oauth-authorization-server", audience: Audience::Buyer },
@@ -164,6 +178,7 @@ pub const OPERATIONS: &[Operation] = &[
     Operation { id: "acceptQuote", method: "POST", path: "/api/v1/orders/{id}/accept_quote", audience: Audience::Buyer },
     Operation { id: "updateCheckout", method: "PATCH", path: "/api/v1/orders/{id}/checkout", audience: Audience::Buyer },
     Operation { id: "declineQuote", method: "POST", path: "/api/v1/orders/{id}/decline_quote", audience: Audience::Buyer },
+    Operation { id: "renewServiceLease", method: "POST", path: "/api/v1/orders/{id}/renew", audience: Audience::Buyer },
     Operation { id: "sellerListListings", method: "GET", path: "/api/v1/seller/listings", audience: Audience::Seller },
     Operation { id: "sellerCreateListing", method: "POST", path: "/api/v1/seller/listings", audience: Audience::Seller },
     Operation { id: "sellerGetListing", method: "GET", path: "/api/v1/seller/listings/{id}", audience: Audience::Seller },
@@ -178,6 +193,7 @@ pub const OPERATIONS: &[Operation] = &[
     Operation { id: "sellerGetOrder", method: "GET", path: "/api/v1/seller/orders/{id}", audience: Audience::Seller },
     Operation { id: "sellerCancelOrder", method: "PATCH", path: "/api/v1/seller/orders/{id}/cancel", audience: Audience::Seller },
     Operation { id: "sellerDeliverOrder", method: "PATCH", path: "/api/v1/seller/orders/{id}/deliver", audience: Audience::Seller },
+    Operation { id: "sellerUpdateDeliveryEstimate", method: "PATCH", path: "/api/v1/seller/orders/{id}/delivery_estimate", audience: Audience::Seller },
     Operation { id: "sellerFailOrder", method: "PATCH", path: "/api/v1/seller/orders/{id}/fail", audience: Audience::Seller },
     Operation { id: "sellerGetOrderLog", method: "GET", path: "/api/v1/seller/orders/{id}/log", audience: Audience::Seller },
     Operation { id: "sellerAppendOrderLog", method: "POST", path: "/api/v1/seller/orders/{id}/log", audience: Audience::Seller },

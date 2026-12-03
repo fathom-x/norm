@@ -12,6 +12,16 @@ All notable changes to the Rust port of `owallet` are documented here.
   check it is the environment it wants before reusing it; norm uses it to
   run one serve per Overpay host without ever reusing another host's.
 
+### The SDK renews service leases
+
+- In `overpay-sdk`: `OrdersApi::renew` for the buyer API's new `POST
+  /api/v1/orders/{id}/renew` (another term of a service lease, paid with
+  credits in the same call, under an automatic `Idempotency-Key`), the
+  typed `Order::service_lease` (`ServiceLease`, with `ServiceLeaseStatus`)
+  and `Order::renews_service_lease_id`, the `not_renewable` error code and
+  the new contract fixtures. owallet's tools don't renew leases yet; the
+  MCP `get_order` projection doesn't carry the lease either.
+
 ### `--staging` takes its Overpay URL from the environment only
 
 - dev-envs builds no longer carry a built-in staging Overpay URL
@@ -20,6 +30,24 @@ All notable changes to the Rust port of `owallet` are documented here.
   `OVERPAY_RAILS_URL`); without one every command stops with
   `--staging has no built-in Overpay URL; set OVERPAY_RAILS_URL_STAGING …`
   instead of quietly talking to production.
+
+### Dependency security updates
+
+- `rustls` 0.23.46 and `quinn-proto` 0.11.19 (advisories in TLS 1.3
+  handshake handling, session `Debug` output, certificate decompression
+  and QUIC stream reassembly).
+- `time` 0.3.55, off the `=0.3.37` pin (stack-exhaustion DoS when
+  parsing). This moves the zcash crates forward one release
+  (`zcash_client_backend` 0.24, `zcash_client_sqlite` 0.22, `orchard` 0.15,
+  `zcash_primitives`/`zcash_proofs` 0.30, `zcash_keys` 0.16,
+  `zcash_protocol` 0.10, `zcash_address` 0.13, `zip321` 0.9), since 0.23
+  pinned `time-core`. `send_zcash` passes the new `SpendPolicy::default()`
+  (all shielded pools, no transparent spends, as before) and no input lock.
+- `alloy` 0.7 → 1.x, which takes `lru` to 0.16.4 (`IterMut` soundness
+  fix). No behavior change: the default provider fillers replace
+  `with_recommended_fillers`.
+- MSRV is now 1.91 (alloy 1.8; `time` 0.3.47+ and the zcash crates need
+  1.88). Every build already uses the latest stable toolchain.
 
 ### `/v1` follows the inference seller's rename to "AI Inference"
 
