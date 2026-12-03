@@ -1513,7 +1513,7 @@
         "operationId": "authorizeOAuth",
         "security": [],
         "summary": "Browser consent page (requires a logged-in session)",
-        "description": "Authorization-code flow with PKCE (`code_challenge_method=S256`\nrequired). `redirect_uri` must be a loopback address. An optional\n`nip98` parameter (a base64 NIP-98 event signing this URL without\n`nip98`) links the wallet's Nostr key to the account on approval.\n",
+        "description": "Authorization-code flow with PKCE (`code_challenge_method=S256`\nrequired). `redirect_uri` must be a loopback address (or the\naddress of an application Overpay itself hosts). An optional\n`nip98` parameter (a base64 NIP-98 event signing this URL without\n`nip98`) links the wallet's Nostr key to the account on approval.\n",
         "parameters": [
           {
             "name": "response_type",
