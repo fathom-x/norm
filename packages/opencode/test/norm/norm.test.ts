@@ -232,7 +232,8 @@ test("system prompt describes the catalog, addresses and paid-call retries hones
     expect(prompt).not.toContain("authoritative list of marketplace capabilities")
     expect(prompt).not.toContain("each carries an as_of")
     expect(prompt).toContain("http://127.0.0.1:9999/wallet")
-    expect(prompt).toContain("load_core_credits")
+    expect(prompt).toContain("USDC on\n  Base, Zcash or Bitcoin")
+    expect(prompt).not.toContain("Lightning")
     expect(prompt).toContain("never re-buy")
   } finally {
     delete process.env.NORM_OWALLET_URL

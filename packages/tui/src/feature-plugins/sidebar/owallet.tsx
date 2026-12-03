@@ -467,9 +467,8 @@ function View(props: { api: TuiPluginApi; poller: StatusPoller }) {
         <text fg={theme().warning}>log in to Overpay to get started — owallet authorize</text>
       </Show>
       <Show when={needsCredits()}>
-        <text fg={theme().warning}>no Overpay credits — prompts will fail until you load some:</text>
-        <text fg={theme().warning}>  {NormOwalletUrl.cliPrefix()}owallet credits load --amount-cents 500 --wait</text>
-        <text fg={theme().textMuted}>  (Lightning; or top up on the Overpay site below)</text>
+        <text fg={theme().warning}>no Overpay credits — prompts will fail until you load some</text>
+        <text fg={theme().textMuted}>  top up on the Overpay site below: USDC on Base, Zcash or Bitcoin</text>
       </Show>
       <Show when={chatBudget()}>
         <Show

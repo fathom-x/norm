@@ -468,12 +468,9 @@ const RAISE_LIMIT_HINT: &str =
     "Raise the limit (norm: /budget), start a fresh conversation, or pick a cheaper model.";
 
 /// What a caller with no credits should do. Shared by every "can't pay"
-/// path so the advice is the same wherever it surfaces. The CLI defaults to
-/// prod, so the env flag has to be spelled out for staging/dev serves.
+/// path so the advice is the same wherever it surfaces.
 const LOAD_CREDITS_HINT: &str =
-    "top up Overpay credits with USDC on the Overpay website, or with Lightning via \
-     `owallet credits load --amount-cents 500 --wait` where the server supports it \
-     (pass the same --staging/--dev flag this server runs with)";
+    "top up Overpay credits on the Overpay website, paying with USDC on Base, Zcash or Bitcoin";
 
 impl From<OverpayError> for OpenAiError {
     fn from(e: OverpayError) -> Self {
@@ -4588,7 +4585,9 @@ mod tests {
         ))
         .into();
         assert!(matches!(err, OpenAiError::PaymentRequired(_)));
-        assert!(err.message().contains("owallet credits load"));
+        assert!(err
+            .message()
+            .contains("top up Overpay credits on the Overpay website"));
     }
 
     #[test]
@@ -5633,7 +5632,7 @@ mod tests {
         assert!(body["error"]["message"]
             .as_str()
             .unwrap()
-            .contains("owallet credits load"));
+            .contains("top up Overpay credits on the Overpay website"));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -8992,7 +8991,13 @@ mod tests {
         for tool in ["create_order", "pay_order", "buy"] {
             assert!(!listed(&chat, tool), "{tool}");
         }
-        assert!(listed(&chat, "load_core_credits") && listed(&chat, "get_order"));
+        assert!(listed(&chat, "get_order"));
+
+        // Overpay takes no Lightning payments, so the invoice tool is
+        // advertised to no one (still callable by name).
+        for st in [&state, &spender, &chat] {
+            assert!(!listed(st, "load_core_credits"));
+        }
     }
 
     #[test]
