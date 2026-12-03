@@ -4,6 +4,23 @@ All notable changes to the Rust port of `owallet` are documented here.
 
 ## Unreleased
 
+### Refusals in the buyer's terms
+
+- A `/v1` turn the inference seller rejects as `authorization_too_low` is
+  re-placed once with the authorization it asked for, when that fits the
+  buyer's per-message limit / conversation budget (or there is none). The
+  authorization is owallet's own choice, sized from the rate card, so the
+  buyer never saw it and could not have raised it.
+- When it doesn't fit, the error names the buyer's limit: "This message
+  (about 41,000 tokens of context on …) needs at least $1.50 — over your
+  $1.00 per-message limit", not the authorization owallet happened to send.
+- A rejected order costs nothing: its deposit no longer counts against the
+  provider key's daily budget or the turn's reported charge (the
+  marketplace releases the credits in full).
+- `GET /v1/models` pricing carries `typical: {input, output}` when the
+  seller publishes it: the cheapest provider's rates, beside `input` /
+  `output`, the most a turn may cost.
+
 ### Top-ups point at the Overpay website, not Lightning
 
 - Overpay takes no Lightning payments yet, so `tools/list` no longer
@@ -12,6 +29,7 @@ All notable changes to the Rust port of `owallet` are documented here.
 - The "no credits" advice on `/v1` errors and the `get_account_info`
   description now say what works: top up on the Overpay website, paying
   with USDC on Base, Zcash or Bitcoin — not `owallet credits load`.
+
 
 ### `/health` names the serve's Overpay
 
