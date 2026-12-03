@@ -568,9 +568,21 @@ struct ModelPricing {
     /// model may be authorized for (see `size_inference_authorization`).
     #[serde(skip_serializing_if = "Option::is_none")]
     min_authorization: Option<f64>,
+    /// What a turn usually costs: the cheapest provider's rates, with the
+    /// same markup. `input`/`output` above are the most it may (the
+    /// priciest provider the seller admits), which is what a turn is
+    /// authorized for. Absent from listings that don't publish it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    typical: Option<TypicalPricing>,
     basis: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     as_of: Option<String>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+struct TypicalPricing {
+    input: f64,
+    output: f64,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -709,6 +721,12 @@ fn model_pricing(card: &Value) -> Option<ModelPricing> {
         long_context,
         min_charge: INFERENCE_MIN_CHARGE_USD,
         min_authorization: None,
+        typical: num(card, "typical_input_cents_per_mtok")
+            .zip(num(card, "typical_output_cents_per_mtok"))
+            .map(|(input, output)| TypicalPricing {
+                input: usd(input),
+                output: usd(output),
+            }),
         basis: "list",
         as_of: card
             .get("as_of")
@@ -2548,6 +2566,125 @@ fn new_order(state: &McpState, listing_id: &str, note: &str) -> CreateOrder {
     order
 }
 
+/// What to do with an inference turn the seller rejected as
+/// `authorization_too_low` (see [`rejected_turn`]).
+enum RejectedTurn {
+    /// Re-place the turn with this authorization: it fits the buyer's cap.
+    Retry(i64),
+    /// It doesn't: the refusal, in terms of the buyer's own limit.
+    Fail(OpenAiError),
+}
+
+/// A terminal inference order the seller rejected because its
+/// authorization was too low. The authorization is owallet's choice, sized
+/// from the rate card — the buyer only ever set a per-message limit or a
+/// conversation budget — so a turn that needs more but still fits under
+/// that cap is re-placed (once: `may_retry`; and only for more than was
+/// already held, so a seller that keeps asking can't loop), and one that
+/// doesn't is refused naming the buyer's limit, not an authorization they
+/// never saw. `None` for anything else, which the caller reports as before.
+fn rejected_turn(
+    snap: &Value,
+    cap: Option<TurnCap>,
+    authorized_cents: f64,
+    buyer_note: &Value,
+    may_retry: bool,
+) -> Option<RejectedTurn> {
+    if order_status(snap) != Some("rejected") {
+        return None;
+    }
+    let rejection = snap.get("data").unwrap_or(snap).get("rejection")?;
+    if rejection.get("reason_code").and_then(Value::as_str) != Some("authorization_too_low") {
+        return None;
+    }
+    let required = rejection
+        .get("required_authorization_cents")
+        .and_then(Value::as_f64)?
+        .ceil() as i64;
+    let fits = !matches!(cap, Some(cap) if required > cap.cents);
+    if fits {
+        return (may_retry && required as f64 > authorized_cents)
+            .then_some(RejectedTurn::Retry(required));
+    }
+    let cap = cap?;
+    let model = buyer_note
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or("this model");
+    let what = match turn_input_tokens(buyer_note) {
+        Some(tokens) => format!(
+            "This message (about {} tokens of context on {model})",
+            group_thousands(tokens)
+        ),
+        None => format!("This message on {model}"),
+    };
+    Some(RejectedTurn::Fail(cap.exceeded(&what, required)))
+}
+
+/// Re-place an inference turn with `authorization_cents` (see
+/// [`rejected_turn`]).
+async fn replace_with_authorization(
+    state: &McpState,
+    auth: &OwnedAuth,
+    listing_id: &str,
+    buyer_note: &Value,
+    authorization_cents: i64,
+    key_id: Option<&str>,
+) -> Result<(String, f64), OpenAiError> {
+    let note_str = serde_json::to_string(buyer_note)
+        .map_err(|e| OpenAiError::internal(format!("could not encode buyer_note: {e}")))?;
+    place_authorized_order(
+        state,
+        auth,
+        listing_id,
+        &note_str,
+        authorization_cents,
+        key_id,
+    )
+    .await
+}
+
+/// Place an inference turn and wait for it to end, re-placing it once
+/// when the seller asks for an authorization that fits the buyer's cap
+/// ([`rejected_turn`]). Returns the final order's id, deposit and terminal
+/// snapshot, its deposit already netted out of the key budget.
+async fn run_inference_order(
+    ctx: &Ctx,
+    auth: &OwnedAuth,
+    listing_id: &str,
+    buyer_note: &Value,
+) -> Result<(String, f64, Value), OpenAiError> {
+    let cap = turn_cap(ctx);
+    let key_id = ctx.key_id.as_deref();
+    let (mut order_id, mut redeemed_cents) = place_and_pay_order(
+        &ctx.mcp,
+        auth,
+        listing_id,
+        INFERENCE_SELLER_SLUG,
+        buyer_note,
+        key_id,
+        cap,
+    )
+    .await?;
+    let mut may_retry = true;
+    loop {
+        let snap =
+            wait_for_order_terminal(&ctx.mcp, auth, &order_id, ctx.timeout, ctx.poll).await?;
+        net_key_budget_from_delivery(&ctx.mcp, key_id, &snap, redeemed_cents);
+        match rejected_turn(&snap, cap, redeemed_cents, buyer_note, may_retry) {
+            Some(RejectedTurn::Retry(cents)) => {
+                may_retry = false;
+                (order_id, redeemed_cents) = replace_with_authorization(
+                    &ctx.mcp, auth, listing_id, buyer_note, cents, key_id,
+                )
+                .await?;
+            }
+            Some(RejectedTurn::Fail(e)) => return Err(e),
+            None => return Ok((order_id, redeemed_cents, snap)),
+        }
+    }
+}
+
 /// `$X.YZ` for whole cents.
 fn fmt_usd_cents(cents: i64) -> String {
     format!("${}.{:02}", cents / 100, cents % 100)
@@ -2708,6 +2845,18 @@ async fn inference_authorization(
     size_inference_authorization(&listing, buyer_note, cap.map(|c| c.cents))
 }
 
+/// The seller guard's estimate of a turn's prompt: its messages and tools
+/// as JSON bytes, three to a token.
+fn turn_input_tokens(buyer_note: &Value) -> Option<u64> {
+    let bytes = serde_json::to_string(&json!([
+        buyer_note.get("messages").cloned().unwrap_or(Value::Null),
+        buyer_note.get("tools").cloned().unwrap_or(Value::Null),
+    ]))
+    .ok()?
+    .len() as f64;
+    Some((bytes / INFERENCE_INPUT_BYTES_PER_TOKEN).ceil() as u64)
+}
+
 /// Pure sizing half of [`inference_authorization`]: the seller guard's
 /// arithmetic (input at the model's rate card, its long-context tier when
 /// the prompt reaches one, plus output, times the markup) against the
@@ -2730,13 +2879,7 @@ fn size_inference_authorization(
     let rates = variant.get("rate_card")?;
     let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64);
 
-    let bytes = serde_json::to_string(&json!([
-        buyer_note.get("messages").cloned().unwrap_or(Value::Null),
-        buyer_note.get("tools").cloned().unwrap_or(Value::Null),
-    ]))
-    .ok()?
-    .len() as f64;
-    let input_tokens = (bytes / INFERENCE_INPUT_BYTES_PER_TOKEN).ceil();
+    let input_tokens = turn_input_tokens(buyer_note)? as f64;
 
     let (mut input_rate, mut output_rate) = (
         num(rates, "input_cents_per_mtok")?,
@@ -2842,6 +2985,13 @@ fn net_key_budget_from_delivery(
     if redeemed_cents <= 0.0 {
         return;
     }
+    // A rejected order's credits are released in full: none of it counts.
+    if order_status(snap) == Some("rejected") {
+        if let Ok(db) = state.db.lock() {
+            let _ = db.release_provider_key_spend(id, cents_to_micros(redeemed_cents));
+        }
+        return;
+    }
     let Ok(inner) = delivered_content_json(snap) else {
         return;
     };
@@ -2905,7 +3055,8 @@ async fn wait_for_order_terminal(
 /// The mirror image of the refund [`net_key_budget_from_delivery`] hands
 /// back to the key budget, so the two always agree on what a turn cost.
 fn net_charged_cents(snap: &Value, redeemed_cents: f64) -> f64 {
-    if redeemed_cents <= 0.0 {
+    // A rejected order releases its credits in full.
+    if redeemed_cents <= 0.0 || order_status(snap) == Some("rejected") {
         return 0.0;
     }
     delivered_content_json(snap)
@@ -3447,19 +3598,8 @@ async fn run_agentic_loop(
             }),
             ctx,
         );
-        let (order_id, redeemed_cents) = place_and_pay_order(
-            &ctx.mcp,
-            auth,
-            &listing_id,
-            INFERENCE_SELLER_SLUG,
-            &buyer_note,
-            ctx.key_id.as_deref(),
-            turn_cap(ctx),
-        )
-        .await?;
-        let snap =
-            wait_for_order_terminal(&ctx.mcp, auth, &order_id, ctx.timeout, ctx.poll).await?;
-        net_key_budget_from_delivery(&ctx.mcp, ctx.key_id.as_deref(), &snap, redeemed_cents);
+        let (order_id, redeemed_cents, snap) =
+            run_inference_order(ctx, auth, &listing_id, &buyer_note).await?;
         usage.add_order(&snap, redeemed_cents);
         let delivered = extract_inference_delivered(&snap)?;
         if delivered.error {
@@ -3507,18 +3647,8 @@ async fn run_agentic_loop(
         }),
         ctx,
     );
-    let (order_id, redeemed_cents) = place_and_pay_order(
-        &ctx.mcp,
-        auth,
-        &listing_id,
-        INFERENCE_SELLER_SLUG,
-        &buyer_note,
-        ctx.key_id.as_deref(),
-        turn_cap(ctx),
-    )
-    .await?;
-    let snap = wait_for_order_terminal(&ctx.mcp, auth, &order_id, ctx.timeout, ctx.poll).await?;
-    net_key_budget_from_delivery(&ctx.mcp, ctx.key_id.as_deref(), &snap, redeemed_cents);
+    let (order_id, redeemed_cents, snap) =
+        run_inference_order(ctx, auth, &listing_id, &buyer_note).await?;
     usage.add_order(&snap, redeemed_cents);
     let delivered = extract_inference_delivered(&snap)?;
     if delivered.error {
@@ -3590,18 +3720,8 @@ async fn run_passthrough_turn(
     if let Some(choice) = tool_choice.filter(|_| !tools.is_empty()) {
         buyer_note["tool_choice"] = choice.clone();
     }
-    let (order_id, redeemed_cents) = place_and_pay_order(
-        &ctx.mcp,
-        auth,
-        &listing_id,
-        INFERENCE_SELLER_SLUG,
-        &buyer_note,
-        ctx.key_id.as_deref(),
-        turn_cap(ctx),
-    )
-    .await?;
-    let snap = wait_for_order_terminal(&ctx.mcp, auth, &order_id, ctx.timeout, ctx.poll).await?;
-    net_key_budget_from_delivery(&ctx.mcp, ctx.key_id.as_deref(), &snap, redeemed_cents);
+    let (order_id, redeemed_cents, snap) =
+        run_inference_order(ctx, auth, &listing_id, &buyer_note).await?;
     let mut usage = TurnUsage::default();
     usage.add_order(&snap, redeemed_cents);
     let delivered = extract_inference_delivered(&snap)?;
@@ -3816,7 +3936,7 @@ fn stream_chat_completion(ctx: Ctx, req: ChatCompletionRequest) -> Response {
             if let Some(choice) = req.tool_choice.as_ref().filter(|_| !tools.is_empty()) {
                 buyer_note["tool_choice"] = choice.clone();
             }
-            let (order_id, redeemed_cents) = match place_and_pay_order(&ctx.mcp, &auth, &listing_id, INFERENCE_SELLER_SLUG, &buyer_note, ctx.key_id.as_deref(), turn_cap(&ctx)).await {
+            let (mut order_id, mut redeemed_cents) = match place_and_pay_order(&ctx.mcp, &auth, &listing_id, INFERENCE_SELLER_SLUG, &buyer_note, ctx.key_id.as_deref(), turn_cap(&ctx)).await {
                 Ok(placed) => placed,
                 Err(e) => {
                     for ev in error_events("error", &requested_model, e) { yield Ok(ev); }
@@ -3827,6 +3947,7 @@ fn stream_chat_completion(ctx: Ctx, req: ChatCompletionRequest) -> Response {
 
             let streamed;
             let mut events = std::pin::pin!(order_waiter(&ctx.mcp, &auth, &order_id, ctx.timeout, ctx.poll).events());
+            let mut may_retry = true;
             let snap = loop {
                 let event = match events.next().await {
                     Some(Ok(event)) => event,
@@ -3845,8 +3966,34 @@ fn stream_chat_completion(ctx: Ctx, req: ChatCompletionRequest) -> Response {
                 }
                 match event.state {
                     WaitState::Done => {
-                    streamed = event.streamed;
-                    break event.snapshot;
+                        // A turn the seller wants more authorization for: re-placed
+                        // within the buyer's cap, or refused in terms of it (see
+                        // rejected_turn). A rejected order streamed nothing.
+                        match rejected_turn(&event.snapshot, turn_cap(&ctx), redeemed_cents, &buyer_note, may_retry) {
+                            Some(RejectedTurn::Retry(cents)) => {
+                                may_retry = false;
+                                net_key_budget_from_delivery(&ctx.mcp, ctx.key_id.as_deref(), &event.snapshot, redeemed_cents);
+                                match replace_with_authorization(&ctx.mcp, &auth, &listing_id, &buyer_note, cents, ctx.key_id.as_deref()).await {
+                                    Ok(placed) => {
+                                        (order_id, redeemed_cents) = placed;
+                                        events.set(order_waiter(&ctx.mcp, &auth, &order_id, ctx.timeout, ctx.poll).events());
+                                    }
+                                    Err(e) => {
+                                        for ev in error_events(&order_id, &requested_model, e) { yield Ok(ev); }
+                                        return;
+                                    }
+                                }
+                            }
+                            Some(RejectedTurn::Fail(e)) => {
+                                net_key_budget_from_delivery(&ctx.mcp, ctx.key_id.as_deref(), &event.snapshot, redeemed_cents);
+                                for ev in error_events(&order_id, &requested_model, e) { yield Ok(ev); }
+                                return;
+                            }
+                            None => {
+                                streamed = event.streamed;
+                                break event.snapshot;
+                            }
+                        }
                 }
                     WaitState::TimedOut => {
                         let err = OpenAiError::UpstreamFailure(format!(
@@ -3923,7 +4070,7 @@ fn stream_chat_completion(ctx: Ctx, req: ChatCompletionRequest) -> Response {
                 "tools": defs.clone(),
                 "tool_choice": "auto",
             }), &ctx);
-            let (order_id, redeemed_cents) = match place_and_pay_order(&ctx.mcp, &auth, &listing_id, INFERENCE_SELLER_SLUG, &buyer_note, ctx.key_id.as_deref(), turn_cap(&ctx)).await {
+            let (mut order_id, mut redeemed_cents) = match place_and_pay_order(&ctx.mcp, &auth, &listing_id, INFERENCE_SELLER_SLUG, &buyer_note, ctx.key_id.as_deref(), turn_cap(&ctx)).await {
                 Ok(placed) => placed,
                 Err(e) => {
                     let id = if response_id.is_empty() { "error" } else { response_id.as_str() };
@@ -3938,6 +4085,7 @@ fn stream_chat_completion(ctx: Ctx, req: ChatCompletionRequest) -> Response {
 
             let streamed;
             let mut events = std::pin::pin!(order_waiter(&ctx.mcp, &auth, &order_id, ctx.timeout, ctx.poll).events());
+            let mut may_retry = true;
             let snap = loop {
                 let event = match events.next().await {
                     Some(Ok(event)) => event,
@@ -3956,8 +4104,34 @@ fn stream_chat_completion(ctx: Ctx, req: ChatCompletionRequest) -> Response {
                 }
                 match event.state {
                     WaitState::Done => {
-                    streamed = event.streamed;
-                    break event.snapshot;
+                        // A turn the seller wants more authorization for: re-placed
+                        // within the buyer's cap, or refused in terms of it (see
+                        // rejected_turn). A rejected order streamed nothing.
+                        match rejected_turn(&event.snapshot, turn_cap(&ctx), redeemed_cents, &buyer_note, may_retry) {
+                            Some(RejectedTurn::Retry(cents)) => {
+                                may_retry = false;
+                                net_key_budget_from_delivery(&ctx.mcp, ctx.key_id.as_deref(), &event.snapshot, redeemed_cents);
+                                match replace_with_authorization(&ctx.mcp, &auth, &listing_id, &buyer_note, cents, ctx.key_id.as_deref()).await {
+                                    Ok(placed) => {
+                                        (order_id, redeemed_cents) = placed;
+                                        events.set(order_waiter(&ctx.mcp, &auth, &order_id, ctx.timeout, ctx.poll).events());
+                                    }
+                                    Err(e) => {
+                                        for ev in error_events(&response_id, &last_model, e) { yield Ok(ev); }
+                                        return;
+                                    }
+                                }
+                            }
+                            Some(RejectedTurn::Fail(e)) => {
+                                net_key_budget_from_delivery(&ctx.mcp, ctx.key_id.as_deref(), &event.snapshot, redeemed_cents);
+                                for ev in error_events(&response_id, &last_model, e) { yield Ok(ev); }
+                                return;
+                            }
+                            None => {
+                                streamed = event.streamed;
+                                break event.snapshot;
+                            }
+                        }
                 }
                     WaitState::TimedOut => {
                         let err = OpenAiError::UpstreamFailure(format!(
@@ -4178,7 +4352,7 @@ fn stream_chat_completion(ctx: Ctx, req: ChatCompletionRequest) -> Response {
             "tools": defs.clone(),
             "tool_choice": "none",
         }), &ctx);
-        let (order_id, redeemed_cents) = match place_and_pay_order(&ctx.mcp, &auth, &listing_id, INFERENCE_SELLER_SLUG, &buyer_note, ctx.key_id.as_deref(), turn_cap(&ctx)).await {
+        let (mut order_id, mut redeemed_cents) = match place_and_pay_order(&ctx.mcp, &auth, &listing_id, INFERENCE_SELLER_SLUG, &buyer_note, ctx.key_id.as_deref(), turn_cap(&ctx)).await {
             Ok(placed) => placed,
             Err(e) => {
                 let id = if response_id.is_empty() { "error" } else { response_id.as_str() };
@@ -4192,6 +4366,7 @@ fn stream_chat_completion(ctx: Ctx, req: ChatCompletionRequest) -> Response {
         }
         let streamed;
         let mut events = std::pin::pin!(order_waiter(&ctx.mcp, &auth, &order_id, ctx.timeout, ctx.poll).events());
+        let mut may_retry = true;
         let snap = loop {
             let event = match events.next().await {
                 Some(Ok(event)) => event,
@@ -4210,8 +4385,34 @@ fn stream_chat_completion(ctx: Ctx, req: ChatCompletionRequest) -> Response {
             }
             match event.state {
                 WaitState::Done => {
-                    streamed = event.streamed;
-                    break event.snapshot;
+                    // A turn the seller wants more authorization for: re-placed
+                    // within the buyer's cap, or refused in terms of it (see
+                    // rejected_turn). A rejected order streamed nothing.
+                    match rejected_turn(&event.snapshot, turn_cap(&ctx), redeemed_cents, &buyer_note, may_retry) {
+                        Some(RejectedTurn::Retry(cents)) => {
+                            may_retry = false;
+                            net_key_budget_from_delivery(&ctx.mcp, ctx.key_id.as_deref(), &event.snapshot, redeemed_cents);
+                            match replace_with_authorization(&ctx.mcp, &auth, &listing_id, &buyer_note, cents, ctx.key_id.as_deref()).await {
+                                Ok(placed) => {
+                                    (order_id, redeemed_cents) = placed;
+                                    events.set(order_waiter(&ctx.mcp, &auth, &order_id, ctx.timeout, ctx.poll).events());
+                                }
+                                Err(e) => {
+                                    for ev in error_events(&response_id, &last_model, e) { yield Ok(ev); }
+                                    return;
+                                }
+                            }
+                        }
+                        Some(RejectedTurn::Fail(e)) => {
+                            net_key_budget_from_delivery(&ctx.mcp, ctx.key_id.as_deref(), &event.snapshot, redeemed_cents);
+                            for ev in error_events(&response_id, &last_model, e) { yield Ok(ev); }
+                            return;
+                        }
+                        None => {
+                            streamed = event.streamed;
+                            break event.snapshot;
+                        }
+                    }
                 }
                 WaitState::TimedOut => {
                     let err = OpenAiError::UpstreamFailure(format!(
@@ -5117,6 +5318,18 @@ mod tests {
             }]
         );
         assert_eq!(model_pricing(&json!({"input_cents_per_mtok": 1.0})), None);
+        assert_eq!(pricing.typical, None, "only when the seller publishes it");
+
+        // The cheapest provider's rates, with the same markup.
+        let card = json!({"input_cents_per_mtok": 45.0, "output_cents_per_mtok": 360.0, "markup": 0.2,
+                          "typical_input_cents_per_mtok": 15.0, "typical_output_cents_per_mtok": 120.0});
+        assert_eq!(
+            model_pricing(&card).unwrap().typical,
+            Some(TypicalPricing {
+                input: 0.18,
+                output: 1.44
+            })
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -8781,6 +8994,195 @@ mod tests {
                 && message.contains("Nothing was sent or charged")
                 && message.contains("norm: /budget"),
             "{message}"
+        );
+    }
+
+    fn too_low(required: i64) -> Value {
+        json!({"data": {
+            "id": "R1", "fulfillment_status": "rejected",
+            "rejection": {"reason_code": "authorization_too_low",
+                          "message": "openai/gpt-5-mini's providers charge more than $0.15 covers right now.",
+                          "required_authorization_cents": required},
+        }})
+    }
+
+    /// The authorization is owallet's own choice, so a turn that needs more
+    /// is re-placed when the buyer's limit allows it — once, and only for
+    /// more than was held — and otherwise refused naming that limit.
+    #[test]
+    fn a_turn_rejected_for_its_authorization_is_retried_within_the_cap() {
+        let note = note_with_bytes("openai/gpt-5-mini", 3_000);
+        let cap = |cents| {
+            Some(TurnCap {
+                cents,
+                source: CapSource::PerMessage,
+            })
+        };
+        assert!(matches!(
+            rejected_turn(&too_low(59), cap(100), 15.0, &note, true),
+            Some(RejectedTurn::Retry(59))
+        ));
+        assert!(
+            matches!(
+                rejected_turn(&too_low(59), None, 15.0, &note, true),
+                Some(RejectedTurn::Retry(59))
+            ),
+            "no limit: whatever the seller needs"
+        );
+        assert!(
+            rejected_turn(&too_low(59), cap(100), 15.0, &note, false).is_none(),
+            "once"
+        );
+        assert!(
+            rejected_turn(&too_low(59), cap(100), 59.0, &note, true).is_none(),
+            "never for what was already held"
+        );
+
+        let Some(RejectedTurn::Fail(err)) =
+            rejected_turn(&too_low(150), cap(100), 15.0, &note, true)
+        else {
+            panic!("over the cap is refused");
+        };
+        assert_eq!(err.code(), Some("request_limit_exceeded"));
+        let message = err.message();
+        assert!(
+            message.contains("This message (about 1,013 tokens of context on openai/gpt-5-mini)")
+                && message.contains("needs at least $1.50 — over your $1.00 per-message limit")
+                && !message.contains("$0.15"),
+            "{message}"
+        );
+
+        let unavailable = json!({"data": {
+            "fulfillment_status": "rejected",
+            "rejection": {"reason_code": "upstream_unavailable", "message": "x"},
+        }});
+        assert!(rejected_turn(&unavailable, cap(100), 15.0, &note, true).is_none());
+    }
+
+    /// A rejected order releases its credits: it costs the turn nothing.
+    #[test]
+    fn a_rejected_order_charges_nothing() {
+        assert_eq!(net_charged_cents(&too_low(59), 15.0), 0.0);
+    }
+
+    /// Mounts an authorized-order create for `cents` (ahead of the order
+    /// router, so it wins for that body) that pays as `order_id`.
+    async fn mount_authorized_order(overpay: &MockServer, cents: i64, order_id: &str, expect: u64) {
+        Mock::given(method("POST"))
+            .and(path("/api/v1/orders"))
+            .and(body_partial_json(json!({"authorization_cents": cents})))
+            .respond_with(ResponseTemplate::new(201).set_body_json(json!({
+                "data": {"id": order_id, "payment_status": "paid"},
+                "payment": {"status": "fully_paid", "amount_redeemed_cents": cents},
+            })))
+            .expect(expect)
+            .mount(overpay)
+            .await;
+    }
+
+    async fn mount_order_snapshot(overpay: &MockServer, order_id: &str, snap: Value) {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/v1/orders/{order_id}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(snap))
+            .mount(overpay)
+            .await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_buffered_turn_the_seller_wants_more_for_is_re_placed() {
+        let overpay = MockServer::start().await;
+        mount_both_listings(&overpay).await;
+        mount_authorized_order(&overpay, 59, "AUTH-1", 1).await;
+        mount_order_router(&overpay).await;
+        mount_order_snapshot(&overpay, "OR-0", too_low(59)).await;
+        mount_order_snapshot(
+            &overpay,
+            "AUTH-1",
+            json!({"data": {
+                "id": "AUTH-1", "fulfillment_status": "delivered",
+                "delivered_content": delivered_content("served", "openai/gpt-5-mini", false),
+            }}),
+        )
+        .await;
+
+        let tmp = TempDir::new().unwrap();
+        let s = test_server(seeded_state(&overpay.uri(), &tmp));
+        let res = s
+            .post("/chat/completions")
+            .add_header(REQUEST_MAX_HEADER, "1")
+            .json(&json!({
+                "model": "openai/gpt-5-mini",
+                "messages": [{"role": "user", "content": "hi"}],
+                "tools": [{"type": "function", "function": {"name": "read_file", "parameters": {"type": "object"}}}],
+            }))
+            .await;
+        res.assert_status_ok();
+        let body: Value = res.json();
+        assert_eq!(body["choices"][0]["message"]["content"], "served");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_streamed_turn_over_the_limit_names_the_limit_not_the_authorization() {
+        let overpay = MockServer::start().await;
+        mount_both_listings(&overpay).await;
+        mount_authorized_order(&overpay, 150, "AUTH-1", 0).await;
+        mount_order_router(&overpay).await;
+        mount_order_snapshot(&overpay, "OR-0", too_low(150)).await;
+
+        let tmp = TempDir::new().unwrap();
+        let s = test_server(seeded_state(&overpay.uri(), &tmp));
+        let res = s
+            .post("/chat/completions")
+            .add_header(REQUEST_MAX_HEADER, "1")
+            .json(&json!({
+                "model": "openai/gpt-5-mini",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": true,
+            }))
+            .await;
+        res.assert_status_ok();
+        let text = res.text();
+        assert!(
+            text.contains("[owallet error] This message (about")
+                && text.contains("needs at least $1.50 — over your $1.00 per-message limit")
+                && !text.contains("$0.15"),
+            "stream: {text}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_streamed_turn_the_seller_wants_more_for_is_re_placed() {
+        let overpay = MockServer::start().await;
+        mount_both_listings(&overpay).await;
+        mount_authorized_order(&overpay, 59, "AUTH-1", 1).await;
+        mount_order_router(&overpay).await;
+        mount_order_snapshot(&overpay, "OR-0", too_low(59)).await;
+        mount_order_snapshot(
+            &overpay,
+            "AUTH-1",
+            json!({"data": {
+                "id": "AUTH-1", "fulfillment_status": "delivered",
+                "delivered_content": delivered_content("served", "openai/gpt-5-mini", false),
+            }}),
+        )
+        .await;
+
+        let tmp = TempDir::new().unwrap();
+        let s = test_server(seeded_state(&overpay.uri(), &tmp));
+        let res = s
+            .post("/chat/completions")
+            .add_header(REQUEST_MAX_HEADER, "1")
+            .json(&json!({
+                "model": "openai/gpt-5-mini",
+                "messages": [{"role": "user", "content": "hi"}],
+                "stream": true,
+            }))
+            .await;
+        res.assert_status_ok();
+        let text = res.text();
+        assert!(
+            text.contains("served") && !text.contains("owallet error"),
+            "stream: {text}"
         );
     }
 
