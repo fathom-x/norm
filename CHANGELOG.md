@@ -4,6 +4,15 @@ All notable changes to the Rust port of `owallet` are documented here.
 
 ## Unreleased
 
+### Top-ups point at the Overpay website, not Lightning
+
+- Overpay takes no Lightning payments yet, so `tools/list` no longer
+  advertises `load_core_credits` (its invoice could never be paid; the
+  tool stays callable by name, and `owallet credits load` is unchanged).
+- The "no credits" advice on `/v1` errors and the `get_account_info`
+  description now say what works: top up on the Overpay website, paying
+  with USDC on Base, Zcash or Bitcoin — not `owallet credits load`.
+
 ### `/health` names the serve's Overpay
 
 - `GET /health` also returns `overpay_url`, the marketplace this serve

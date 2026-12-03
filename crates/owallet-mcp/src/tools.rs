@@ -89,7 +89,7 @@ pub fn catalog() -> Vec<ToolSpec> {
         ToolSpec {
             name: "get_account_info",
             description:
-                "Free read. Show the active wallet's balances (ETH / USDC / ZEC), Overpay link status, and merchant credit balances (when linked). Addresses and account identifiers are shown on the owallet dashboard, not here.",
+                "Free read. Show the active wallet's balances (ETH / USDC / ZEC), Overpay link status, and merchant credit balances (when linked). Addresses and account identifiers are shown on the owallet dashboard, not here. Overpay core credits (what chat and marketplace orders are paid from) belong to the linked Overpay account: the user tops them up on the Overpay website, paying with USDC on Base, Zcash or Bitcoin.",
             input_schema: schema_object(json!({})),
         },
         ToolSpec {
@@ -278,13 +278,15 @@ fn spend_scoped(name: &str) -> bool {
 /// Every listed tool costs context on every turn of the client's model, so
 /// the list leaves out what the session can't use: `sync_purchases` for
 /// everyone (the purchase cache fills itself; the dashboard still calls it
-/// through [`dispatch`]), the raw-address sends and their `sync_zcash`
+/// through [`dispatch`]), `load_core_credits` for everyone while Overpay
+/// takes no Lightning payments (its invoice could never be paid; credits are
+/// topped up on the Overpay website), the raw-address sends and their `sync_zcash`
 /// helper for provider keys (always refused — `get_account_info` still
 /// shows the last-known ZEC balance), and the spending tools for a key
 /// without the `spend` scope. Hidden tools stay callable by name; the
 /// gates in [`dispatch`] are what enforce the rules.
 pub fn listed(state: &McpState, name: &str) -> bool {
-    if name == "sync_purchases" {
+    if matches!(name, "sync_purchases" | "load_core_credits") {
         return false;
     }
     if state.provider_key_id.is_none() {
