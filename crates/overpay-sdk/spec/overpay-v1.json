@@ -3333,11 +3333,12 @@
       },
       "CreditSource": {
         "type": "string",
-        "description": "Where a credit load came from — a paid load (purchase), a seller's mint or policy top-up (seller_grant), or an admin's grant (admin_grant).",
+        "description": "Where a credit load came from — a paid load (purchase), a seller's mint or policy top-up (seller_grant), an admin's grant (admin_grant), or the welcome credit for a first confirmed email (welcome_grant).",
         "enum": [
           "purchase",
           "seller_grant",
-          "admin_grant"
+          "admin_grant",
+          "welcome_grant"
         ]
       },
       "SellerRef": {
@@ -4528,7 +4529,7 @@
           "label": {
             "type": "string",
             "example": "Admin Credit",
-            "description": "Human-readable description: Credit Load, Seller Credit, Admin Credit, Order Payment or Refund."
+            "description": "Human-readable description: Credit Load, Seller Credit, Admin Credit, Welcome Credit, Order Payment or Refund."
           },
           "source": {
             "allOf": [
