@@ -188,8 +188,8 @@ calling OpenRouter, exactly the way it already treats any unrecognized or
 stale model id — see `MODEL_OPTIONS`'s doc comment in
 `ai_inference_listing.rb`. So `default` works as a request's model
 right away; rerun `install` once Overpay is reachable to get the real
-curated list instead. Merchant credits (`load_core_credits` MCP tool,
-or the dashboard) and `owallet authorize` still need to be in place before
+curated list instead. Overpay credits (topped up on the Overpay website
+with USDC on Base, Zcash or Bitcoin) and `owallet authorize` still need to be in place before
 a completion request will actually settle.
 
 ### Pointing OpenCode at staging (internal `dev-envs` builds)
