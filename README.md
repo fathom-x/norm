@@ -68,20 +68,8 @@ Norm pays for every prompt — including models marked `:free` — out of your
 **Overpay credits**, a balance held on your Overpay account. Until you have
 some, every prompt fails, and the owallet panel in Norm's sidebar says so.
 
-Load credits either way:
-
-- **On the Overpay site** (the link at the bottom of the sidebar) — top up
-  your account there with USDC.
-- **From the terminal**, paying a Lightning invoice:
-
-  ```bash
-  owallet credits load --amount-cents 500 --wait
-  ```
-
-  overpay.com doesn't accept Lightning yet, so for now this works only
-  against another Overpay you point norm at with `OVERPAY_URL` (run the
-  command as `OVERPAY_RAILS_URL_PROD=<that URL> owallet credits load …`,
-  which the sidebar spells out for you).
+Load credits on the Overpay site (the link at the bottom of the sidebar),
+paying with USDC on Base, Zcash or Bitcoin.
 
 Your wallet also holds on-chain funds (USDC and ETH on Base, and ZEC — see
 `owallet account`). Those are **not** spent on inference. The key Norm mints
