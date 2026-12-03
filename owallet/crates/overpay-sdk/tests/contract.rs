@@ -1,6 +1,5 @@
 //! The SDK against the API contract: the spec copy in `spec/` and the
-//! fixtures the marketplace's own tests pin (both synced by Overpay's
-//! `bin/sync-openapi`).
+//! fixtures the marketplace's own tests pin.
 
 use std::collections::BTreeSet;
 
@@ -28,6 +27,7 @@ const IMPLEMENTED: &[(&str, &str)] = &[
     ("acceptQuote", "orders().accept_quote"),
     ("declineQuote", "orders().decline_quote"),
     ("updateCheckout", "orders().update_checkout"),
+    ("renewServiceLease", "orders().renew"),
     ("createSpendAuthorization", "spend_authorizations().create"),
     ("getSpendAuthorization", "spend_authorizations().get"),
     ("closeSpendAuthorization", "spend_authorizations().close"),
@@ -130,7 +130,7 @@ fn every_fixture_round_trips_through_its_model() {
             "getOrder" | "acceptQuote" | "declineQuote" | "updateCheckout" => {
                 roundtrip::<Order>(file, &body, data)
             }
-            "createOrder" => roundtrip::<CreatedOrder>(file, &body, whole),
+            "createOrder" | "renewServiceLease" => roundtrip::<CreatedOrder>(file, &body, whole),
             "createSpendAuthorization" | "getSpendAuthorization" | "closeSpendAuthorization" => {
                 roundtrip::<SpendAuthorization>(file, &body, data);
             }
@@ -234,7 +234,7 @@ fn every_cents_field_accepts_a_fraction() {
             "getOrder" | "acceptQuote" | "declineQuote" | "updateCheckout" => {
                 roundtrip::<Order>(file, &body, data)
             }
-            "createOrder" => roundtrip::<CreatedOrder>(file, &body, whole),
+            "createOrder" | "renewServiceLease" => roundtrip::<CreatedOrder>(file, &body, whole),
             "createSpendAuthorization" | "getSpendAuthorization" | "closeSpendAuthorization" => {
                 roundtrip::<SpendAuthorization>(file, &body, data);
             }
@@ -310,4 +310,24 @@ fn unknown_enum_values_survive() {
     );
     assert!(!status.is_known());
     assert_eq!(serde_json::to_value(&status).unwrap(), "teleported");
+}
+
+/// `estimated_delivery_at` appears only once a seller has pushed an
+/// estimate, so no captured fixture carries it: check both shapes here.
+#[test]
+fn order_reads_the_seller_delivery_estimate() {
+    let mut order = overpay_sdk::testing::fixture("orders_show_delivered")["data"].clone();
+    let without: Order = serde_json::from_value(order.clone()).unwrap();
+    assert_eq!(without.estimated_delivery_at, None);
+    assert!(serde_json::to_value(&without)
+        .unwrap()
+        .get("estimated_delivery_at")
+        .is_none());
+
+    order["estimated_delivery_at"] = Value::from("2026-12-02T00:00:00Z");
+    let with: Order = serde_json::from_value(order).unwrap();
+    assert_eq!(
+        with.estimated_delivery_at.as_deref(),
+        Some("2026-12-02T00:00:00Z")
+    );
 }

@@ -1,8 +1,8 @@
 //! Client SDK for the [Overpay](https://overpay.com) marketplace API.
 //!
-//! The API is described by `openapi/v1.yaml` in the Overpay repository; this
-//! crate carries a copy (`spec/`) together with the contract fixtures the
-//! marketplace's own tests pin, and its tests check the SDK against both.
+//! The API is described by an OpenAPI document. This crate carries a copy
+//! (`spec/`) together with the contract fixtures the marketplace's own tests
+//! pin, and its tests check the SDK against both.
 //!
 //! - [`Client`] — one marketplace. Resources hang off it:
 //!   [`Client::listings`], [`Client::orders`], [`Client::credits`],
@@ -61,8 +61,8 @@ pub use delivery::DeliveredContent;
 pub use error::{describe_body, ApiError, Error};
 pub use generated::{
     CreditTransactionType, ErrorCode, FulfillmentStatus, PaymentOutcomeStatus, PaymentStatus,
-    PricingMode, RedemptionStatus, RefundStatus, RejectionReason, SpendAuthorizationStatus,
-    OPERATIONS,
+    PricingMode, RedemptionStatus, RefundStatus, RejectionReason, ServiceLeaseStatus,
+    SpendAuthorizationStatus, OPERATIONS,
 };
 pub use operations::{Audience, Operation};
 pub use pkce::Pkce;
