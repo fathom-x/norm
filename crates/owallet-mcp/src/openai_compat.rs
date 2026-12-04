@@ -8738,11 +8738,10 @@ mod tests {
         .await
         .expect("one-shot forecast");
         assert_eq!(out.data["order_id"], "F-0");
-        assert!(
-            out.data["delivered_content"]
-                .as_str()
-                .unwrap()
-                .contains("Galveston steams."),
+        // A json-typed deliverable reaches the model parsed, on this
+        // surface as on `/v1`.
+        assert_eq!(
+            out.data["delivered_content"]["description"], "Galveston steams.",
             "deliverable survives sanitization: {}",
             out.data
         );
