@@ -1717,6 +1717,7 @@
           "Registration"
         ],
         "summary": "Register seller via NIP-98 Nostr auth",
+        "description": "A new account is a `pending` seller (`seller_status`) until Overpay\napproves it; until then the seller endpoints answer 403. Registering\nagain returns the same account with a new token.\n",
         "operationId": "registerSeller",
         "security": [
           {
