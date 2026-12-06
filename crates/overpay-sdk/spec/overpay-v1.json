@@ -186,6 +186,9 @@
                 }
               }
             }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           }
         }
       }
@@ -224,6 +227,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           }
         }
       }
@@ -267,6 +273,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           }
         }
       }
@@ -3081,7 +3090,7 @@
       "Cursor": {
         "name": "cursor",
         "in": "query",
-        "description": "Opaque cursor from a previous page's `next_cursor` (empty or absent for the first page).",
+        "description": "Opaque cursor from a previous page's `next_cursor` (empty or absent for the first page). Anything else is 422 `invalid_cursor`.",
         "schema": {
           "type": "string",
           "nullable": true
