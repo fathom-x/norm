@@ -201,6 +201,7 @@
         "operationId": "getListing",
         "security": [],
         "summary": "One listing in full, with the schemas needed to order it",
+        "description": "`id` may also be `amazon`: the listing an Amazon order is placed on\n(a `request_quote` listing whose `buyer_note` is the product link),\nwhose real id differs per marketplace.\n",
         "parameters": [
           {
             "$ref": "#/components/parameters/ListingId"
@@ -1265,7 +1266,7 @@
         ],
         "operationId": "redeemMerchantCredits",
         "summary": "Pay a pending order with merchant credits",
-        "description": "An order that is already paid answers 200 with `status: already_paid`.",
+        "description": "An order that is already paid answers 200 with `status: already_paid`.\n\nThe credits used are the ones the order's own seller takes (its\norganization's, for a seller in one). `seller_slug` may be the\nseller's slug or an organization's (`core` for Core credits);\nan unknown slug is a 404.\n",
         "security": [
           {
             "bearerAuth": []
