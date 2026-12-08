@@ -395,7 +395,7 @@
         ],
         "operationId": "createOrder",
         "summary": "Place an order, optionally paying for it with merchant credits",
-        "description": "`pay: \"merchant_credits\"` settles the new order in the same request;\nthe outcome is reported in the top-level `payment` key. A redemption\nfailure does not fail the create: the order is returned pending.\n\nMetered listings accept a buyer-set `authorization_cents` (within the\nlisting's bounds) or a `spend_authorization_id`; both require\n`pay: \"merchant_credits\"` and are all-or-nothing — if credits don't\ncover them the order is cancelled and the call answers 402\n`insufficient_credits`.\n\nSend an `Idempotency-Key` to make retries safe: a retry with the same\nkey and body replays the first response (marked\n`Idempotent-Replayed: true`) instead of placing a second order.\n\nA `request_quote` listing (see `Listing.listing_type`) has no price\nyet: the order is created `awaiting_quote` with no `payment` key,\nand `pay`, `authorization_cents` or `spend_authorization_id` answer\n422 `quote_required`. Wait for the seller's quote (`quote` on the\norder), then `POST /api/v1/orders/{id}/accept_quote` (or `PATCH\n.../checkout`, which accepts on the way) and pay with credits.\n\nA listing with a `checkout_schema` (`checkout_required`, e.g. a\nshipping address) must be checked out before payment: paying first\nfails with `checkout_incomplete` (reported in `payment` here, or as\na 422 from the redeem endpoint).\n",
+        "description": "`pay: \"merchant_credits\"` settles the new order in the same request;\nthe outcome is reported in the top-level `payment` key. A redemption\nfailure does not fail the create: the order is returned pending.\n\nMetered listings accept a buyer-set `authorization_cents` (within the\nlisting's bounds) or a `spend_authorization_id`; both require\n`pay: \"merchant_credits\"` and are all-or-nothing — if credits don't\ncover them the order is cancelled and the call answers 402\n`insufficient_credits`.\n\nSend an `Idempotency-Key` to make retries safe: a retry with the same\nkey and body replays the first response (marked\n`Idempotent-Replayed: true`) instead of placing a second order.\n\nA `request_quote` listing (see `Listing.listing_type`) has no price\nyet: the order is created `awaiting_quote` with no `payment` key,\nand `pay`, `authorization_cents` or `spend_authorization_id` answer\n422 `quote_required`. Wait for the seller's quote (`quote` on the\norder), then `POST /api/v1/orders/{id}/accept_quote` (or `PATCH\n.../checkout`, which accepts on the way) and pay with credits.\n\nA listing with a `checkout_schema` (`checkout_required`, e.g. a\nshipping address) must be checked out before payment: paying first\nfails with `checkout_incomplete` (reported in `payment` here, or as\na 422 from the redeem endpoint).\n\nA developer key may carry a spend limit (set on the account's\nDeveloper keys page). An order it can't cover is not paid: `payment`\nreports `failed` with `spend_limit_reached`, and an order with an\nauthorization is cancelled with a 402 `spend_limit_reached`.\n",
         "security": [
           {
             "bearerAuth": []
@@ -436,7 +436,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "402": {
-            "description": "Credits don't cover the authorization (`insufficient_credits`)",
+            "description": "Credits don't cover the authorization (`insufficient_credits`), or the key's spend limit doesn't (`spend_limit_reached`)",
             "headers": {
               "Idempotent-Replayed": {
                 "$ref": "#/components/headers/IdempotentReplayed"
@@ -1266,7 +1266,7 @@
         ],
         "operationId": "redeemMerchantCredits",
         "summary": "Pay a pending order with merchant credits",
-        "description": "An order that is already paid answers 200 with `status: already_paid`.\n\nThe credits used are the ones the order's own seller takes (its\norganization's, for a seller in one). `seller_slug` may be the\nseller's slug or an organization's (`core` for Core credits);\nan unknown slug is a 404.\n",
+        "description": "An order that is already paid answers 200 with `status: already_paid`.\n\nThe credits used are the ones the order's own seller takes (its\norganization's, for a seller in one). `seller_slug` may be the\nseller's slug or an organization's (`core` for Core credits);\nan unknown slug is a 404.\n\nA developer key with a spend limit pays only an order that fits in\nwhat the limit has left (all of what is due, or nothing): otherwise\n402 `spend_limit_reached`, and nothing is redeemed.\n",
         "security": [
           {
             "bearerAuth": []
@@ -1308,6 +1308,16 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "description": "The key's spend limit doesn't cover the order (`spend_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -3214,7 +3224,25 @@
                 "$ref": "#/components/schemas/Cents"
               }
             ],
-            "description": "authorization_closed / authorization_listing_mismatch / authorization_exhausted"
+            "description": "authorization_closed / authorization_listing_mismatch / authorization_exhausted / spend_limit_reached (what the key may still spend)"
+          },
+          "spend_limit_cents": {
+            "type": "integer",
+            "description": "spend_limit_reached — the key's limit, in whole cents"
+          },
+          "spend_limit_period": {
+            "type": "string",
+            "enum": [
+              "day",
+              "total"
+            ],
+            "description": "spend_limit_reached — per UTC day, or in total"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "spend_limit_reached — when a daily limit starts again (midnight UTC); null for a total limit"
           },
           "min_authorization_cents": {
             "type": "number",
@@ -3297,6 +3325,7 @@
           "no_credits",
           "order_not_payable",
           "redemption_failed",
+          "spend_limit_reached",
           "quote_required",
           "quote_not_active",
           "checkout_invalid",
@@ -4179,7 +4208,7 @@
                 "$ref": "#/components/schemas/ErrorCode"
               }
             ],
-            "description": "With `failed`: why (e.g. `checkout_incomplete`, `no_credits`)."
+            "description": "With `failed`: why (e.g. `checkout_incomplete`, `no_credits`, `spend_limit_reached`)."
           }
         }
       },
