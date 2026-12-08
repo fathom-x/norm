@@ -4,7 +4,13 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-repository.workspace = true
+# Published from the public SDK repository (bin/export-sdks copies it there).
+repository = "https://github.com/fathom-x/overpay-sdk"
+homepage = "https://overpay.com/docs"
+documentation = "https://docs.rs/overpay-nip98"
+readme = "README.md"
+keywords = ["nostr", "nip98", "http-auth", "overpay", "secp256k1"]
+categories = ["authentication", "cryptography"]
 description = "NIP-98 (Nostr HTTP Auth) request signing for the Overpay API. Standalone: secp256k1 + sha2, no HTTP stack."
 
 [dependencies]

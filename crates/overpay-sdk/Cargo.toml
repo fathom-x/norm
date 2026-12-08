@@ -4,9 +4,15 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-repository.workspace = true
+# Published from the public SDK repository (bin/export-sdks copies it there).
+repository = "https://github.com/fathom-x/overpay-sdk"
+homepage = "https://overpay.com/docs"
+documentation = "https://docs.rs/overpay-sdk"
+readme = "README.md"
+keywords = ["overpay", "marketplace", "nostr", "nip98", "sdk"]
+categories = ["api-bindings", "web-programming::http-client"]
 description = "Client SDK for the Overpay marketplace API: typed models, NIP-98/Bearer auth, retries with idempotency keys, and the buyer flows (place and pay, wait for delivery, spend sessions)."
-include = ["src/**", "spec/**", "tests/**", "Cargo.toml"]
+include = ["src/**", "spec/**", "tests/**", "Cargo.toml", "README.md"]
 
 [features]
 # FakeOverpay: a wiremock marketplace serving the contract fixtures, for
