@@ -3383,13 +3383,14 @@
       },
       "CreditSource": {
         "type": "string",
-        "description": "Where a credit load came from — a paid load (purchase), a seller's mint or policy top-up (seller_grant), an admin's grant (admin_grant), the welcome credit for a first confirmed email (welcome_grant), or a redeemed gift card (gift_card).",
+        "description": "Where a credit load came from — a paid load (purchase), a seller's mint or policy top-up (seller_grant), an admin's grant (admin_grant), the welcome credit for a first confirmed email (welcome_grant), a redeemed gift card (gift_card), or the first load bonus, given after a first load (first_load_bonus).",
         "enum": [
           "purchase",
           "seller_grant",
           "admin_grant",
           "welcome_grant",
-          "gift_card"
+          "gift_card",
+          "first_load_bonus"
         ]
       },
       "SellerRef": {
@@ -4580,7 +4581,7 @@
           "label": {
             "type": "string",
             "example": "Admin Credit",
-            "description": "Human-readable description: Credit Load, Seller Credit, Admin Credit, Welcome Credit, Gift Card, Order Payment or Refund."
+            "description": "Human-readable description: Credit Load, Seller Credit, Admin Credit, Welcome Credit, Gift Card, First Load Bonus, Order Payment or Refund."
           },
           "source": {
             "allOf": [
