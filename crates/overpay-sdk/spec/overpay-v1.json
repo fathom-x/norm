@@ -3389,7 +3389,7 @@
       },
       "CreditSource": {
         "type": "string",
-        "description": "Where a credit load came from — a paid load (purchase), a seller's mint or policy top-up (seller_grant), an admin's grant (admin_grant), the welcome credit for a first confirmed email (welcome_grant), a redeemed gift card (gift_card), the first load bonus, given after a first load (first_load_bonus), or what an order cost us less than its buyer paid, given back once it ships (price_difference).",
+        "description": "Where a credit load came from — a paid load (purchase), a seller's mint or policy top-up (seller_grant), an admin's grant (admin_grant), the welcome credit for a first confirmed email (welcome_grant), a redeemed gift card (gift_card), the first load bonus, given after a first load (first_load_bonus), what an order cost us less than its buyer paid, given back once it ships (price_difference), or a little credit a member of staff added with a message (goodwill).",
         "enum": [
           "purchase",
           "seller_grant",
@@ -3397,7 +3397,8 @@
           "welcome_grant",
           "gift_card",
           "first_load_bonus",
-          "price_difference"
+          "price_difference",
+          "goodwill"
         ]
       },
       "SellerRef": {
