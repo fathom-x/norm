@@ -8,6 +8,11 @@
   <img width="49%" alt="norm's model picker listing the Overpay marketplace's models (Claude, GPT, Gemini, DeepSeek, Grok, Kimi, Llama and more) with their list price per million tokens" src=".github/assets/screenshot-models.png" />
 </p>
 
+<p align="center">
+  <img width="49%" alt="norm searching Amazon for a bitcoin miner through owallet: a table of ten ASIC miners with hashrate, power, price and rating, and points to consider before buying. The search cost $0.03" src=".github/assets/screenshot-amazon-search.png" />
+  <img width="49%" alt="norm comparing two of those miners side by side (price, hashrate, power, efficiency, noise, rating) with the running cost and trade-offs for a home setup" src=".github/assets/screenshot-compare.png" />
+</p>
+
 ---
 
 Norm is an AI assistant that helps you without asking for your name or credit card. He respects your privacy.
