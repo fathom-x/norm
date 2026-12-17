@@ -1115,6 +1115,38 @@ function binaryVersion(bin: string): Promise<string | undefined> {
   })
 }
 
+/**
+ * How long a serve norm starts may sit with no requests before it exits and
+ * so locks the wallet (fathom-x/norm#25). The serve is shared and outlives
+ * norm, so norm never kills it; instead it stops itself once nothing uses
+ * it. Every open norm window polls `/v1/status`, which keeps it up, and the
+ * provider's revive path starts it again on the next request after it
+ * locked. `NORM_OWALLET_IDLE_TIMEOUT` overrides the default (`0` or `off`:
+ * run until stopped, as before).
+ */
+export const IDLE_TIMEOUT = "30m"
+
+export function idleTimeout(): string | undefined {
+  const value = process.env.NORM_OWALLET_IDLE_TIMEOUT?.trim()
+  if (value === undefined || value === "") return IDLE_TIMEOUT
+  if (value === "off" || /^0+[a-z]*$/i.test(value)) return undefined
+  return value
+}
+
+/**
+ * Whether this owallet binary knows `serve --idle-timeout`. Asked of the
+ * binary's own help rather than its version: owallet's versions are bumped
+ * here, apart from the overpay builds the flag arrives in, and an older
+ * binary handed an unknown flag would refuse to start at all.
+ */
+export function serveTakesIdleTimeout(bin: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile(bin, ["serve", "--help"], { timeout: 10_000 }, (error, stdout) => {
+      resolve(!error && stdout.includes("--idle-timeout"))
+    })
+  })
+}
+
 /** The running serve's version via GET /health; undefined for serves predating the endpoint. */
 async function serveVersion(base: string, timeoutMs = 1500): Promise<string | undefined> {
   try {
@@ -1373,6 +1405,8 @@ export async function startServer(base: string, options: StartOptions = {}): Pro
 
   const port = new URL(base).port || String(NormOwalletUrl.DEFAULT_PORT)
   const args = ["serve", "--port", port]
+  const idle = idleTimeout()
+  if (idle && (await serveTakesIdleTimeout(bin))) args.push("--idle-timeout", idle)
   const child = spawn(bin, args, {
     detached: true,
     stdio: "ignore",
