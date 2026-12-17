@@ -51,8 +51,8 @@ pub async fn discover_provider_tools(client: &Client) -> Result<Vec<ProviderTool
     discover_provider_tools_where(client, |_, _| true).await
 }
 
-/// [`discover_provider_tools`], keeping only the candidates `keep` accepts
-/// — called with the tool name and the index row, in catalog order, before
+/// [`discover_provider_tools`], keeping only the candidates `keep` accepts:
+/// it is called with the tool name and the index row, in catalog order, before
 /// the candidate's detail is fetched (so rejected ones cost nothing).
 pub async fn discover_provider_tools_where(
     client: &Client,

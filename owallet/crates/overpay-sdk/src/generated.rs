@@ -37,6 +37,7 @@ string_enum! {
         NoCredits = "no_credits",
         OrderNotPayable = "order_not_payable",
         RedemptionFailed = "redemption_failed",
+        SpendLimitReached = "spend_limit_reached",
         QuoteRequired = "quote_required",
         QuoteNotActive = "quote_not_active",
         CheckoutInvalid = "checkout_invalid",

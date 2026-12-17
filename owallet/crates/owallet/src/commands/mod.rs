@@ -79,8 +79,14 @@ pub fn dispatch(args: Cli) -> Result<()> {
     // Two commands consume the global --prod/--dev/--staging flags
     // directly (multi-config support); dispatch them before consuming
     // `args.command`.
-    if let Command::Serve { ref port, ref host } = args.command {
-        return serve::run_with_cli(&args, port.clone(), host.clone());
+    if let Command::Serve {
+        ref port,
+        ref host,
+        idle_timeout,
+    } = args.command
+    {
+        let idle_timeout = idle_timeout.filter(|d| !d.is_zero());
+        return serve::run_with_cli(&args, port.clone(), host.clone(), idle_timeout);
     }
     if let Command::Install {
         claude_local,
