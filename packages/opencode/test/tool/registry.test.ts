@@ -215,6 +215,37 @@ describe("tool.registry", () => {
     }),
   )
 
+  // norm: a project tool that can't load (here, an import that doesn't
+  // resolve) is skipped; it must not fail the registry, which failed every
+  // prompt in the project with "Unexpected server error".
+  it.instance("skips a custom tool that fails to load and keeps the rest", () =>
+    Effect.gen(function* () {
+      const test = yield* TestInstance
+      const tool = path.join(test.directory, ".opencode", "tool")
+      yield* Effect.promise(() => fs.mkdir(tool, { recursive: true }))
+      yield* Effect.promise(() =>
+        Bun.write(
+          path.join(tool, "broken.ts"),
+          ["import { nothing } from 'norm-no-such-package'", "export default nothing", ""].join("\n"),
+        ),
+      )
+      yield* Effect.promise(() =>
+        Bun.write(
+          path.join(tool, "fine.ts"),
+          ["export default {", "  description: 'fine tool',", "  args: {},", "  execute: async () => 'ok',", "}", ""].join(
+            "\n",
+          ),
+        ),
+      )
+
+      const registry = yield* ToolRegistry.Service
+      const ids = yield* registry.ids()
+      expect(ids).toContain("read")
+      expect(ids).toContain("fine")
+      expect(ids).not.toContain("broken")
+    }),
+  )
+
   it.instance("ignores non-tool exports in .opencode/tool files", () =>
     Effect.gen(function* () {
       const test = yield* TestInstance

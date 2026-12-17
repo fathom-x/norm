@@ -23,6 +23,17 @@ import type { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 // binaries, serve port — under one throwaway directory (see `normHome`).
 
 export const PROVIDER_ID = "overpay"
+
+/**
+ * The `@opencode-ai/plugin` version installed into each `.opencode/` config
+ * directory, so a project's own tools and plugins can import it. Upstream
+ * installs the release's own version, but norm's versions (0.1.x) were never
+ * published to npm: the install failed, the import of every project tool
+ * failed with it, and every prompt in such a project answered "Unexpected
+ * server error". This is the upstream release norm is synced to, the version
+ * of `packages/plugin` (a test keeps the two equal; bump it on each sync).
+ */
+export const PLUGIN_VERSION = "1.18.18"
 export const MCP_NAME = "owallet"
 /** opencode names an MCP server's tools `<server>_<tool>`. */
 export const MCP_TOOL_PREFIX = `${MCP_NAME}_`

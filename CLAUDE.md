@@ -137,6 +137,17 @@ syncs stay cheap:
   `routes/session/index.tsx`, `routes/session/sidebar.tsx`,
   `feature-plugins/sidebar/footer.tsx` — expect conflicts there on syncs.
 
+- **Project tools load with upstream's plugin package** (`Norm.PLUGIN_VERSION`,
+  used in `src/config/config.ts` and `src/config/tui.ts`): every `.opencode/`
+  dir gets `@opencode-ai/plugin` installed so its tools can import it.
+  Upstream asks npm for its own release version; norm's 0.1.x versions were
+  never published, so the install failed, the project's tools failed to
+  import, and every prompt answered "Unexpected server error" (in this repo
+  too: `.opencode/tool/` imports the package). The constant is the version of
+  `packages/plugin` (`test/norm/norm.test.ts` keeps them equal; bump it on
+  each opencode sync). And `src/tool/registry.ts` now skips a project tool
+  that fails to load, with a warning in the log, instead of failing the turn.
+
 - **apply_patch for every model** (`src/tool/registry.ts`): upstream
   offers the diff-editing `apply_patch` tool only to GPT models (instead
   of edit/write); norm offers it to all of them, with edit/write kept
