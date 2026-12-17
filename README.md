@@ -1,7 +1,7 @@
 <h1 align="center">norm</h1>
 <p align="center">Independent coding agent: no credit card required.</p>
 
-<img width="1208" height="637" alt="norm running in a terminal, with the owallet sidebar showing wallet balances" src=".github/assets/screenshot.png" />
+<img width="1468" height="600" alt="norm in a terminal: a chat where norm schedules an email check every 30 minutes, with the owallet sidebar showing credits, this chat's spend and budget" src=".github/assets/screenshot.png" />
 
 ---
 
