@@ -4392,6 +4392,7 @@ dependencies = [
  "cookie",
  "dashmap",
  "hex",
+ "http-body",
  "http-body-util",
  "overpay-sdk",
  "owallet-crypto",
