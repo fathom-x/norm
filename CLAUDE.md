@@ -308,7 +308,19 @@ Env knobs: `NORM_DISABLE=1` (turn the layer off), `OVERPAY_URL` (the
 Overpay norm uses, default `https://overpay.com`; replaces the
 `--staging`/`--dev` flags), `NORM_OWALLET_URL` (explicit owallet URL, wins
 over the derived one — ignored under `NORM_HOME`), `NORM_DEBUG=1`
-(bootstrap diagnostics on stderr), `NORM_HOME` (sandbox root, below).
+(bootstrap diagnostics on stderr), `NORM_HOME` (sandbox root, below),
+`NORM_OWALLET_IDLE_TIMEOUT` (how long a serve norm starts may sit unused
+before it exits and locks the wallet, default `30m`; `0` or `off` runs it
+until stopped).
+
+**A serve norm starts locks itself when unused** (issue 25). `owallet
+serve` is shared and outlives norm, so norm never kills it; `startServer`
+passes `--idle-timeout` (`Norm.idleTimeout()`), and the serve exits once
+no request has been seen for that long. Every open norm window polls
+`/v1/status` every 60 s, which keeps it up; after it locks, the provider's
+revive path starts it again on the next request. The flag goes only to a
+binary whose `serve --help` lists it (`Norm.serveTakesIdleTimeout`), so an
+older owallet still starts. Tests: `test/norm/norm.test.ts`.
 
 **One Overpay URL, one port per host** (`packages/core/src/norm-owallet-url.ts`,
 `NormOwalletUrl`, shared by `norm.ts` and the TUI's owallet widget so the
