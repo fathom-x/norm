@@ -61,6 +61,13 @@ impl Error {
     pub fn is_insufficient_credits(&self) -> bool {
         self.api().is_some_and(ApiError::is_insufficient_credits)
     }
+
+    /// The key's own spend limit refused the order (see
+    /// [`ApiError::is_spend_limit_reached`]).
+    #[must_use]
+    pub fn is_spend_limit_reached(&self) -> bool {
+        self.api().is_some_and(ApiError::is_spend_limit_reached)
+    }
 }
 
 /// An error response from the API: `{"error": "...", "code": "...", ...}`.
@@ -131,6 +138,15 @@ impl ApiError {
                     && self.body.to_ascii_lowercase().contains("credits")
             }
         }
+    }
+
+    /// True when the key's own spend limit (set on the account's Developer
+    /// keys page) refused the order: `spend_limit_reached`. Its details carry
+    /// `remaining_cents`, `spend_limit_cents`, `spend_limit_period` and
+    /// `resets_at`.
+    #[must_use]
+    pub fn is_spend_limit_reached(&self) -> bool {
+        matches!(self.code, Some(ErrorCode::SpendLimitReached))
     }
 
     /// A numeric detail field, e.g. `remaining_cents`.

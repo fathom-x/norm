@@ -6,12 +6,14 @@
 
 mod dashboard;
 mod error;
+pub mod idle;
 pub mod oauth_as;
 mod session;
 mod state;
 mod templates;
 
 pub use dashboard::provider::parse_budget_usd;
+pub use idle::{parse_idle_timeout, IdleTracker};
 pub use oauth_as::{OAuthAsState, PendingMap};
 pub use session::{SessionRole, SessionStore, WebSession};
 pub use state::{AppState, PendingDashboardAuth, PendingDashboardAuthMap};

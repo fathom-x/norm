@@ -149,7 +149,13 @@ TMP=$(mktemp -d) OWALLET_PASSWORD=pw OWALLET_DB_PATH=$TMP/test.db \
   Rails verbatim, matching MCP `create_order`). Execution is
   place-and-pay + poll-to-terminal, result projected through an
   allowlist (`extract_listing_delivered`, content capped at
-  `DELIVERED_CONTENT_MODEL_CAP`). The registry cache lives **on `Ctx`**,
+  `DELIVERED_CONTENT_MODEL_CAP`; a json-typed deliverable is embedded
+  *parsed*, not as an escaped string, so fields like the weather
+  report's `image_url` are first-class — and every listing tool's
+  description gets `LISTING_TOOL_URL_GUIDANCE` appended, the
+  present-delivered-URLs-as-is instruction `get_order_status` carries,
+  or models drop localhost-looking links as broken). The registry cache
+  lives **on `Ctx`**,
   not a process global — each serve env resolves its own marketplace and
   tests stay isolated; a marked-after-startup listing needs a restart. A
   failed catalog fetch is not cached (that request degrades to
