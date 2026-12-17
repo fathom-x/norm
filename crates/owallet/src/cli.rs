@@ -56,6 +56,11 @@ pub enum Command {
         /// Bind host (overrides OWALLET_HOST). Applied to every server.
         #[arg(long)]
         host: Option<String>,
+        /// Exit (locking the wallet) after this long with no requests,
+        /// e.g. `30m`, `2h`, `90s`. A request or response stream still
+        /// open counts as activity. `0` or unset: run until stopped.
+        #[arg(long, value_name = "DURATION", value_parser = parse_idle_timeout_arg)]
+        idle_timeout: Option<std::time::Duration>,
     },
 
     /// Generate a fresh BIP-39 seed phrase and store it.
@@ -343,4 +348,10 @@ pub enum PasswordWhat {
         #[arg(long, value_name = "NPUB")]
         npub: Option<String>,
     },
+}
+
+/// clap parser for `serve --idle-timeout`. `0` becomes `None` at the call
+/// site (a zero duration means "no timeout").
+fn parse_idle_timeout_arg(value: &str) -> Result<std::time::Duration, String> {
+    owallet_http::parse_idle_timeout(value).map(|d| d.unwrap_or_default())
 }

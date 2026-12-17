@@ -4,6 +4,18 @@ All notable changes to the Rust port of `owallet` are documented here.
 
 ## Unreleased
 
+### `owallet serve --idle-timeout`
+
+- `owallet serve --idle-timeout 30m` exits, and so locks the wallet, once
+  no request has been seen for that long (`90s`, `2h`, `1d`, or plain
+  seconds; `0` is no timeout). A request in flight or a response body
+  still being sent counts as activity, so an open `/mcp` SSE session or a
+  streamed `/v1` reply keeps the serve up, and the clock restarts when it
+  closes. With several configs in one serve, the process is idle only
+  when every server is. Without the flag nothing changes: the serve runs
+  until stopped. For clients that start a serve for the user and can't
+  tell when the last consumer is gone (fathom-x/norm#25).
+
 ### Refusals in the buyer's terms
 
 - A `/v1` turn the inference seller rejects as `authorization_too_low` is
