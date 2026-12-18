@@ -3,7 +3,7 @@
 # releases and puts it on your PATH.
 #
 # Install:
-#   curl -fsSL https://raw.githubusercontent.com/fathom-x/norm/main/install | bash
+#   curl -fsSL https://norman.codes/install | bash
 #
 # The repo and its releases are public. GITHUB_TOKEN / GH_TOKEN are optional and
 # only raise the GitHub API rate limit.
@@ -41,8 +41,8 @@ Environment:
                             there too: a throwaway, fresh install.
 
 Examples:
-    curl -fsSL https://raw.githubusercontent.com/fathom-x/norm/main/install | bash
-    curl -fsSL https://raw.githubusercontent.com/fathom-x/norm/main/install | bash -s -- --version 0.1.0
+    curl -fsSL https://norman.codes/install | bash
+    curl -fsSL https://norman.codes/install | bash -s -- --version 0.1.0
     ./install --binary /path/to/norman
     NORMAN_HOME=/tmp/example ./install     # throwaway sandbox install
 EOF

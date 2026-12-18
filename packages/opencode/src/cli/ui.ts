@@ -43,7 +43,7 @@ export function empty() {
 export function logo(pad?: string) {
   const text = `Norman ${InstallationVersion}`
   if (!process.stdout.isTTY && !process.stderr.isTTY) return (pad ?? "") + text
-  return `${pad ?? ""}\x1b[1mNorm\x1b[0m \x1b[90m${InstallationVersion}\x1b[0m`
+  return `${pad ?? ""}\x1b[1mNorman\x1b[0m \x1b[90m${InstallationVersion}\x1b[0m`
 }
 
 export async function input(prompt: string): Promise<string> {

@@ -520,11 +520,17 @@ from this repo's GitHub releases into `~/.norman/bin` and adds it to
 PATH):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fathom-x/norm/main/install | bash
+curl -fsSL https://norman.codes/install | bash
 ```
 
-The repository is still `fathom-x/norm` (renaming it is separate), so
-the URLs above stay. The installer falls back to the old `norm-<target>`
+`https://norman.codes/install` is a redirect (302) to the script on
+GitHub, `https://raw.githubusercontent.com/fathom-x/norm/main/install`,
+which keeps working and is what `norman upgrade` fetches, so an upgrade
+never depends on the domain. Nothing is hosted at norman.codes: the
+script is only ever the one in this repo. The repository is still
+`fathom-x/norm` (renaming it is separate); when it is renamed, point the
+redirect at the new repository (GitHub redirects raw URLs too, but not
+forever). The installer falls back to the old `norm-<target>`
 asset names for releases made before the rename.
 
 The repository and its releases are public — no token needed. `GITHUB_TOKEN` /
