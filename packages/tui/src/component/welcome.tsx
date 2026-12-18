@@ -5,7 +5,7 @@ import { For, Show } from "solid-js"
 import { useTheme } from "../context/theme"
 import { mascot, mascotColor } from "../logo"
 
-// norm: what an empty chat area shows — the mascot beside "Norm Code" and
+// norm: what an empty chat area shows — the mascot beside "Norman Code" and
 // the version, then the short how-to below. Replaces upstream's centered
 // wordmark on the home route. The how-to needs ~10 rows on top of the
 // prompt, tips and footer, so short terminals get just the header: a

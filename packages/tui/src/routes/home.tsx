@@ -88,7 +88,7 @@ export function Home() {
     <HomeSessionDestinationProvider>
       <box flexDirection="row" flexGrow={1} minHeight={0}>
         <box flexGrow={1} minHeight={0} gap={1}>
-          {/* norm: "Norm Code" + the how-to sit where the first message will
+          {/* norm: "Norman Code" + the how-to sit where the first message will
               appear, with the same 3-column margin messages get. */}
           <box flexShrink={0} paddingTop={1} paddingLeft={3} paddingRight={3}>
             <pluginRuntime.Slot name="home_logo" mode="replace">
