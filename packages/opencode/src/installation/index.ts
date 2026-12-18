@@ -154,7 +154,9 @@ const layer: Layer.Layer<Service, never, HttpClient.HttpClient | AppProcess.Serv
       function* (target: string) {
         // norm: self-upgrade re-runs the fork's own installer, which honors
         // GITHUB_TOKEN (inherited via extendEnv below) for private-repo
-        // release downloads.
+        // release downloads. It fetches the script from GitHub directly, not
+        // through norman.codes (which only redirects there), so an upgrade
+        // never depends on that domain.
         const response = yield* httpOk.execute(
           HttpClientRequest.get("https://raw.githubusercontent.com/fathom-x/norm/main/install").pipe(
             HttpClientRequest.setHeaders(normReleaseAuthHeaders()),
@@ -305,7 +307,7 @@ const layer: Layer.Layer<Service, never, HttpClient.HttpClient | AppProcess.Serv
             return yield* new UpgradeFailedError({
               stderr:
                 `Norman is not distributed through ${m}. Re-run the installer to upgrade:\n` +
-                `  curl -fsSL https://raw.githubusercontent.com/fathom-x/norm/main/install | bash`,
+                `  curl -fsSL https://norman.codes/install | bash`,
             })
           default:
             return yield* new UpgradeFailedError({ stderr: `Unknown installation method: ${m}` })

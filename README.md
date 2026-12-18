@@ -36,8 +36,10 @@ Norman is a fork of [opencode](https://opencode.ai), the open source AI coding a
 ### Installation
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fathom-x/norm/main/install | bash
+curl -fsSL https://norman.codes/install | bash
 ```
+
+norman.codes sends you to the script in this repository ([`install`](install)); `https://raw.githubusercontent.com/fathom-x/norm/main/install` works the same.
 
 The installer downloads the Norman binary and a matching owallet into
 `~/.norman/bin` and adds it to your PATH. To try a throwaway copy instead, see
@@ -100,7 +102,7 @@ and throw it away afterwards:
 
 ```bash
 export NORMAN_HOME=/tmp/example
-curl -fsSL https://raw.githubusercontent.com/fathom-x/norm/main/install | bash
+curl -fsSL https://norman.codes/install | bash
 $NORMAN_HOME/bin/norman          # first-run setup, against a fresh wallet
 rm -rf $NORMAN_HOME            # gone, real wallet untouched
 ```
