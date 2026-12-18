@@ -117,8 +117,8 @@ pub enum Command {
         all: bool,
     },
 
-    /// Link this wallet to an Overpay account via the OAuth PKCE flow.
-    /// Opens the browser; spins up a local callback server on a free port.
+    /// Link this wallet to an Overpay account. Shows a link and a code to
+    /// approve on Overpay from any device, and waits for the approval.
     Authorize,
 
     /// Open the Overpay web UI using the stored OAuth token (one-time

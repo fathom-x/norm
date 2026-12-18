@@ -10,7 +10,7 @@ mod spend;
 pub use account::{AccountApi, BuyerApi};
 pub use credits::{CreditsApi, TransactionQuery};
 pub use listings::{ListingQuery, ListingsApi, SellersApi};
-pub use oauth::OAuthApi;
+pub use oauth::{OAuthApi, OOB_REDIRECT_URI};
 pub use orders::{CreateOrder, GetOrder, OrderQuery, OrdersApi};
 pub use spend::{CreateSpendAuthorization, SpendAuthorizationsApi};
 

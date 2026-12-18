@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use overpay_sdk::flows::{
-    discover_provider_tools, find_listing_id, ListingResolver, OrderWaiter, PayError, PkceFlow,
-    Until, WaitEvent, WaitState,
+    discover_provider_tools, find_listing_id, DeviceFlow, DeviceFlowError, DevicePoll,
+    ListingResolver, OrderWaiter, PayError, PkceFlow, Until, WaitEvent, WaitState,
 };
 use overpay_sdk::testing::{fixture, listing_with, order_with, FakeOverpay};
 use overpay_sdk::{
@@ -1173,6 +1173,109 @@ async fn the_pkce_flow_registers_checks_state_and_exchanges() {
         .unwrap();
     assert!(String::from_utf8_lossy(&exchange.body)
         .contains(&format!("code_verifier={}", flow.pkce.verifier)));
+}
+
+#[tokio::test]
+async fn the_device_flow_polls_until_approved_and_takes_a_pasted_code() {
+    use wiremock::matchers::{body_string_contains, method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let fake = FakeOverpay::start().await;
+    fake.mount(
+        "POST",
+        "/oauth/device_authorization",
+        200,
+        fixture("oauth_device_authorization"),
+    )
+    .await;
+    let oauth_error =
+        |error: &str| ResponseTemplate::new(400).set_body_json(json!({ "error": error }));
+    for answer in ["authorization_pending", "slow_down"] {
+        Mock::given(method("POST"))
+            .and(path("/oauth/token"))
+            .and(body_string_contains("device_code"))
+            .respond_with(oauth_error(answer))
+            .up_to_n_times(1)
+            .mount(fake.server())
+            .await;
+    }
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("oauth_token")))
+        .mount(fake.server())
+        .await;
+
+    let client = fake.client();
+    let mut flow = DeviceFlow::start(&client, "owallet", "wallet")
+        .await
+        .unwrap();
+    assert_eq!(flow.user_code(), "BCDF-GHJK");
+    assert!(flow
+        .verification_uri_complete()
+        .ends_with("?code=BCDF-GHJK"));
+    let start = &fake.server().received_requests().await.unwrap()[0];
+    let start_body = String::from_utf8_lossy(&start.body).into_owned();
+    assert!(start_body.contains(&format!("code_challenge={}", flow.pkce.challenge)));
+    assert!(start_body.contains("code_challenge_method=S256"));
+
+    assert_eq!(flow.poll(&client).await.unwrap(), DevicePoll::Pending);
+    assert_eq!(flow.poll(&client).await.unwrap(), DevicePoll::SlowDown);
+    assert_eq!(flow.interval(), std::time::Duration::from_secs(10));
+    assert!(matches!(
+        flow.poll(&client).await.unwrap(),
+        DevicePoll::Token(_)
+    ));
+    let poll = fake
+        .server()
+        .received_requests()
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    let poll_body = String::from_utf8_lossy(&poll.body).into_owned();
+    assert!(poll_body.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"));
+    assert!(poll_body.contains(&format!("code_verifier={}", flow.pkce.verifier)));
+
+    flow.finish_with_pasted_code(&client, "  pasted-code\n")
+        .await
+        .unwrap();
+    let paste = fake
+        .server()
+        .received_requests()
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    let paste_body = String::from_utf8_lossy(&paste.body).into_owned();
+    assert!(paste_body.contains("code=pasted-code&"), "{paste_body}");
+    assert!(paste_body.contains("redirect_uri=urn%3Aietf%3Awg%3Aoauth%3A2.0%3Aoob"));
+}
+
+#[tokio::test]
+async fn the_device_flow_reports_a_denial() {
+    let fake = FakeOverpay::start().await;
+    fake.mount(
+        "POST",
+        "/oauth/device_authorization",
+        200,
+        fixture("oauth_device_authorization"),
+    )
+    .await;
+    fake.mount(
+        "POST",
+        "/oauth/token",
+        400,
+        json!({ "error": "access_denied" }),
+    )
+    .await;
+    let client = fake.client();
+    let mut flow = DeviceFlow::start(&client, "owallet", "wallet")
+        .await
+        .unwrap();
+    assert!(matches!(
+        flow.poll(&client).await,
+        Err(DeviceFlowError::Denied)
+    ));
 }
 
 #[tokio::test]

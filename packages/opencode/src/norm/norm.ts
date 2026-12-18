@@ -640,13 +640,14 @@ async function autoWalletSetup(
 
   // Connecting to Overpay is part of getting started, not an option: norm
   // exists to route through the marketplace, and an unlinked wallet can't
-  // buy anything. The browser OAuth (PKCE) flow opens now; a failed or
-  // abandoned attempt is retried on every launch until it succeeds
+  // buy anything. owallet's sign-in runs now: it prints a link and a code
+  // to approve from any device (no localhost redirect, so it works over SSH
+  // and in containers); a failed or abandoned attempt is retried on every launch until it succeeds
   // (`ensureOverpayConnected`).
   process.stderr.write(
     "\nWallet ready. Connecting to Overpay — this links the wallet to your\n" +
-      "Overpay account (your browser opens to log in and authorize; norm's\n" +
-      "provider key is minted automatically afterwards).\n\n",
+      "Overpay account. Open the link below on any device, sign in and choose\n" +
+      "Allow; norm's provider key is minted automatically afterwards.\n\n",
   )
   const code = await runInteractive(bin, ["authorize"], owalletChildEnv(env))
   await recordOverpayAuthorized(code === 0)
@@ -764,7 +765,7 @@ export async function firstRunWalletSetup(
 
   // Same mandate as the auto path: a norm wallet gets started by
   // connecting to Overpay. Failed attempts retry on later launches.
-  process.stderr.write("\nWallet ready. Connecting to Overpay (your browser opens to authorize)...\n")
+  process.stderr.write("\nWallet ready. Connecting to Overpay: open the link below on any device and choose Allow.\n")
   const authCode = await runInteractive(bin, ["authorize"], owalletChildEnv(env))
   await recordOverpayAuthorized(authCode === 0)
   process.stderr.write(
@@ -837,11 +838,11 @@ export async function ensureServePassword(askSecret: (prompt: string) => Promise
 
 /**
  * Retry the mandatory Overpay connect on launch: a wallet norm set up whose
- * `owallet authorize` hasn't succeeded yet (browser closed, no browser,
- * OAuth abandoned) gets the flow re-run before the TUI takes the terminal,
+ * `owallet authorize` hasn't succeeded yet (code never approved, Don't
+ * allow, interrupted) gets the flow re-run before the TUI takes the terminal,
  * every launch, until it lands. Only wallets carrying the setup marker are
  * eligible — a pre-existing wallet norm didn't create is never nagged.
- * TTY-only (the flow needs a browser and a terminal).
+ * TTY-only (the person reads the link and code in the terminal).
  */
 export async function ensureOverpayConnected(): Promise<void> {
   if (disabled()) return
@@ -853,8 +854,8 @@ export async function ensureOverpayConnected(): Promise<void> {
   if (!bin) return
   await applyAutoSetupPassword().catch(() => {})
   process.stderr.write(
-    "\nnorm needs this wallet connected to Overpay to get started — opening\n" +
-      "your browser to authorize...\n",
+    "\nnorm needs this wallet connected to Overpay to get started. Open the\n" +
+      "link below on any device and choose Allow.\n",
   )
   const code = await runInteractive(bin, ["authorize"], owalletChildEnv())
   await recordOverpayAuthorized(code === 0)

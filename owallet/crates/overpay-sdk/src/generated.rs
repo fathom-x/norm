@@ -210,5 +210,6 @@ pub const OPERATIONS: &[Operation] = &[
     Operation { id: "authorizeOAuth", method: "GET", path: "/oauth/authorize", audience: Audience::Buyer },
     Operation { id: "approveOAuth", method: "POST", path: "/oauth/authorize", audience: Audience::Buyer },
     Operation { id: "registerOAuthClient", method: "POST", path: "/oauth/clients", audience: Audience::Buyer },
+    Operation { id: "startDeviceAuthorization", method: "POST", path: "/oauth/device_authorization", audience: Audience::Buyer },
     Operation { id: "exchangeOAuthToken", method: "POST", path: "/oauth/token", audience: Audience::Buyer },
 ];
