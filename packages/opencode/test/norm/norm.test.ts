@@ -731,3 +731,11 @@ test("a build with OVERPAY_URL switching off always uses overpay.com", () => {
   // Running from source (no build define), switching is on.
   expect(NormOwalletUrl.switchingEnabled()).toBe(true)
 })
+
+// norm's own versions are not on npm, so `.opencode/` dirs get the upstream
+// @opencode-ai/plugin norm is synced to. An opencode sync bumps packages/plugin;
+// this fails until Norm.PLUGIN_VERSION follows.
+test("PLUGIN_VERSION matches packages/plugin", async () => {
+  const pkg = await Bun.file(path.join(import.meta.dir, "../../../plugin/package.json")).json()
+  expect(Norm.PLUGIN_VERSION).toBe(pkg.version)
+})
