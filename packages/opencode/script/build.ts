@@ -155,9 +155,10 @@ if (!skipInstall) {
   // compile below can find them, but they are already declared in
   // package.json. Without it each build rewrites the committed bun.lock, so
   // every `bun run build` leaves the tree dirty.
-  await $`bun install --no-save --os="*" --cpu="*" @opentui/core@${pkg.dependencies["@opentui/core"]}`
-  await $`bun install --no-save --os="*" --cpu="*" @parcel/watcher@${pkg.dependencies["@parcel/watcher"]}`
-  await $`bun install --no-save --os="*" --cpu="*" @ff-labs/fff-bun@${pkg.dependencies["@ff-labs/fff-bun"]}`
+  // Bun 1.4.4 skips native packages for the other libc by default, but the musl targets need them.
+  await $`bun install --no-save --os="*" --cpu="*" --libc="*" @opentui/core@${pkg.dependencies["@opentui/core"]}`
+  await $`bun install --no-save --os="*" --cpu="*" --libc="*" @parcel/watcher@${pkg.dependencies["@parcel/watcher"]}`
+  await $`bun install --no-save --os="*" --cpu="*" --libc="*" @ff-labs/fff-bun@${pkg.dependencies["@ff-labs/fff-bun"]}`
 }
 // norm fork: release artifacts are norm-<target> archives containing a
 // `norm` binary, uploaded to fathom-x/norm releases on bare v* tags.
@@ -234,8 +235,19 @@ for (const item of targets) {
     },
   })
 
+  // Embedding the bundle invalidates the linker's ad-hoc signature, and macOS 27+
+  // SIGKILLs binaries with invalid pages. Re-sign ad-hoc; release CI re-signs with Developer ID.
+  if (item.os === "darwin" && process.platform === "darwin") {
+    await $`codesign --force --sign - dist/${name}/bin/norm`
+  }
+
   // Smoke test: only run if binary is for current platform
-  if (item.os === process.platform && item.arch === process.arch && !item.abi) {
+  if (
+    !process.argv.includes("--skip-smoke") &&
+    item.os === process.platform &&
+    item.arch === process.arch &&
+    !item.abi
+  ) {
     const binaryPath = `dist/${name}/bin/norm`
     console.log(`Running smoke test: ${binaryPath} --version`)
     try {

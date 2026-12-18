@@ -200,7 +200,7 @@ test("the model is told its name is Norm, an opencode fork", async () => {
 
   // Every inherited prompt opens by naming the agent; none may still say OpenCode.
   const dir = path.join(import.meta.dir, "../../src/session/prompt")
-  const names = ["anthropic", "beast", "codex", "default", "gemini", "gpt", "kimi", "meta", "trinity"]
+  const names = ["anthropic", "beast", "codex", "default", "gemini", "gpt", "gpt-astra", "kimi", "meta", "trinity"]
   for (const name of names) {
     const renamed = Norm.renameAgent(await fs.readFile(path.join(dir, `${name}.txt`), "utf8"))
     expect(renamed.startsWith("You are Norm"), name).toBe(true)

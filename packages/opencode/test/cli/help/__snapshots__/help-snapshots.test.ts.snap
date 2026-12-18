@@ -44,7 +44,7 @@ Options:
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode attach --help 1`] = `
 "norm attach <url>
 
-attach to a running opencode server
+attach to a running norm server
 
 Positionals:
   url  http://localhost:4096                                                     [string] [required]
@@ -70,7 +70,7 @@ Options:
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode run --help 1`] = `
 "norm run [message..]
 
-run opencode with a message
+run norm with a message
 
 Positionals:
   message  message to send                                                     [array] [default: []]
@@ -85,14 +85,13 @@ Options:
   -c, --continue     continue the last session                                             [boolean]
   -s, --session      session id to continue                                                 [string]
       --fork         fork the session before continuing (requires --continue or --session) [boolean]
-      --share        share the session                                                     [boolean]
   -m, --model        model to use in the format of provider/model                           [string]
       --agent        agent to use                                                           [string]
       --format       format: default (formatted) or json (raw JSON events)
                                           [string] [choices: "default", "json"] [default: "default"]
   -f, --file         file(s) to attach to message                                            [array]
       --title        title for the session (uses truncated prompt if no value provided)     [string]
-      --attach       attach to a running opencode server (e.g., http://localhost:4096)      [string]
+      --attach       attach to a running norm server (e.g., http://localhost:4096)          [string]
   -p, --password     basic auth password (defaults to OPENCODE_SERVER_PASSWORD)             [string]
   -u, --username     basic auth username (defaults to OPENCODE_SERVER_USERNAME or 'opencode')
                                                                                             [string]
@@ -104,7 +103,15 @@ Options:
       --thinking     show thinking blocks                                                  [boolean]
   -i, --interactive  run in direct interactive split-footer mode          [boolean] [default: false]
       --auto         auto-approve permissions that are not explicitly denied (dangerous!)
-                                                                          [boolean] [default: false]"
+                                                                          [boolean] [default: false]
+      --wait         keep running while a scheduled wakeup, monitor or background command is pending
+                     (--no-wait exits when the turn ends)                  [boolean] [default: true]
+      --ask          let the agent ask questions: each is printed (a \`question\` event with --format
+                     json) and the run stops with exit code 3 until it is answered with --answer
+                                                                          [boolean] [default: false]
+      --answer       answer a question (repeat once per question, in order): an option label, custom
+                     text, or a JSON array of labels for multi-select. Answers the session's pending
+                     question, else questions asked during this run. Implies --ask           [array]"
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode debug --help 1`] = `
@@ -123,6 +130,7 @@ Commands:
   norm debug startup       print startup timing
   norm debug agent <name>  show agent configuration details
   norm debug v2            debug v2 catalog and built-in plugins
+  norm debug norm          show norm's owallet/Overpay state as JSON
   norm debug info          show debug information
   norm debug paths         show global paths (data, config, cache, state)
   norm debug wait          wait indefinitely (for debugging)
@@ -173,7 +181,7 @@ Options:
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode upgrade --help 1`] = `
 "norm upgrade [target]
 
-upgrade opencode to the latest or a specific version
+upgrade norm to the latest or a specific version
 
 Positionals:
   target  version to upgrade to, for ex '0.1.48' or 'v0.1.48'                               [string]
@@ -191,7 +199,7 @@ Options:
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode uninstall --help 1`] = `
 "norm uninstall
 
-uninstall opencode and remove all related files
+uninstall norm and remove all related files
 
 Options:
   -h, --help         show help                                                             [boolean]
@@ -208,7 +216,7 @@ Options:
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode serve --help 1`] = `
 "norm serve
 
-starts a headless opencode server
+starts a headless norm server
 
 Options:
   -h, --help         show help                                                             [boolean]
@@ -228,7 +236,7 @@ Options:
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode web --help 1`] = `
 "norm web
 
-start opencode server and open web interface
+start norm server and open web interface
 
 Options:
   -h, --help         show help                                                             [boolean]
@@ -301,10 +309,10 @@ Options:
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode import --help 1`] = `
 "norm import <file>
 
-import session data from JSON file or URL
+import session data from JSON file
 
 Positionals:
-  file  path to JSON file or share URL                                           [string] [required]
+  file  path to JSON file                                                        [string] [required]
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -334,7 +342,7 @@ Options:
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode pr --help 1`] = `
 "norm pr <number>
 
-fetch and checkout a GitHub PR branch, then run opencode
+fetch and checkout a GitHub PR branch, then run norm
 
 Positionals:
   number  PR number to checkout                                                  [number] [required]

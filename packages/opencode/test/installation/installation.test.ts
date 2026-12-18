@@ -1,19 +1,24 @@
-import { describe, expect } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { httpClient } from "@opencode-ai/core/effect/app-node-platform"
-import { Effect, Layer, Stream } from "effect"
+import { Effect, Exit, Fiber, Layer, Stream } from "effect"
+import * as TestClock from "effect/testing/TestClock"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/unstable/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
 import { Installation } from "../../src/installation"
-import { InstallationChannel } from "@opencode-ai/core/installation/version"
+import { InstallationVersion } from "@opencode-ai/core/installation/version"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { testEffect } from "../lib/effect"
 
 const encoder = new TextEncoder()
 
-function mockHttpClient(handler: (request: HttpClientRequest.HttpClientRequest) => Response) {
-  const client = HttpClient.make((request) => Effect.succeed(HttpClientResponse.fromWeb(request, handler(request))))
+// A handler that returns undefined never responds.
+function mockHttpClient(handler: (request: HttpClientRequest.HttpClientRequest) => Response | undefined) {
+  const client = HttpClient.make((request) => {
+    const response = handler(request)
+    return response ? Effect.succeed(HttpClientResponse.fromWeb(request, response)) : Effect.never
+  })
   return Layer.succeed(HttpClient.HttpClient, client)
 }
 
@@ -52,7 +57,7 @@ function jsonResponse(body: unknown) {
 }
 
 function testLayer(
-  httpHandler: (request: HttpClientRequest.HttpClientRequest) => Response,
+  httpHandler: (request: HttpClientRequest.HttpClientRequest) => Response | undefined,
   spawnHandler?: (cmd: string, args: readonly string[]) => string | { code: number; stdout?: string; stderr?: string },
 ) {
   const spawnerNode = makeGlobalNode({
@@ -67,140 +72,76 @@ function testLayer(
 }
 
 describe("installation", () => {
-  describe("latest", () => {
-    testEffect(testLayer(() => jsonResponse({ tag_name: "v1.2.3" }))).effect(
-      "reads release version from GitHub releases",
-      () =>
-        Effect.gen(function* () {
-          const result = yield* Installation.use.latest("unknown")
-          expect(result).toBe("1.2.3")
-        }),
-    )
-
-    testEffect(testLayer(() => jsonResponse({ tag_name: "v4.0.0-beta.1" }))).effect(
-      "strips v prefix from GitHub release tag",
-      () =>
-        Effect.gen(function* () {
-          const result = yield* Installation.use.latest("curl")
-          expect(result).toBe("4.0.0-beta.1")
-        }),
-    )
-
-    const npmCalls: string[] = []
-    testEffect(
-      testLayer((request) => {
-        npmCalls.push(request.url)
-        return jsonResponse({ version: "1.5.0" })
-      }),
-    ).effect("reads npm versions via registry", () =>
-      Effect.gen(function* () {
-        const result = yield* Installation.use.latest("npm")
-        expect(result).toBe("1.5.0")
-        expect(npmCalls).toContain(`https://registry.npmjs.org/opencode-ai/${InstallationChannel}`)
-      }),
-    )
-
-    const bunCalls: string[] = []
-    testEffect(
-      testLayer((request) => {
-        bunCalls.push(request.url)
-        return jsonResponse({ version: "1.6.0" })
-      }),
-    ).effect("reads bun versions via registry", () =>
-      Effect.gen(function* () {
-        const result = yield* Installation.use.latest("bun")
-        expect(result).toBe("1.6.0")
-        expect(bunCalls).toContain(`https://registry.npmjs.org/opencode-ai/${InstallationChannel}`)
-      }),
-    )
-
-    const pnpmCalls: string[] = []
-    testEffect(
-      testLayer((request) => {
-        pnpmCalls.push(request.url)
-        return jsonResponse({ version: "1.7.0" })
-      }),
-    ).effect("reads pnpm versions via registry", () =>
-      Effect.gen(function* () {
-        const result = yield* Installation.use.latest("pnpm")
-        expect(result).toBe("1.7.0")
-        expect(pnpmCalls).toContain(`https://registry.npmjs.org/opencode-ai/${InstallationChannel}`)
-      }),
-    )
-
-    testEffect(testLayer(() => jsonResponse({ version: "2.3.4" }))).effect("reads scoop manifest versions", () =>
-      Effect.gen(function* () {
-        const result = yield* Installation.use.latest("scoop")
-        expect(result).toBe("2.3.4")
-      }),
-    )
-
-    testEffect(testLayer(() => jsonResponse({ d: { results: [{ Version: "3.4.5" }] } }))).effect(
-      "reads chocolatey feed versions",
-      () =>
-        Effect.gen(function* () {
-          const result = yield* Installation.use.latest("choco")
-          expect(result).toBe("3.4.5")
-        }),
-    )
-
-    testEffect(
-      testLayer(
-        () => jsonResponse({ versions: { stable: "2.0.0" } }),
-        (cmd, args) => {
-          // getBrewFormula: return core formula (no tap)
-          if (cmd === "brew" && args.includes("--formula") && args.includes("anomalyco/tap/opencode")) return ""
-          if (cmd === "brew" && args.includes("--formula") && args.includes("opencode")) return "opencode"
-          return ""
-        },
-      ),
-    ).effect("reads brew formulae API versions", () =>
-      Effect.gen(function* () {
-        const result = yield* Installation.use.latest("brew")
-        expect(result).toBe("2.0.0")
-      }),
-    )
-
-    const brewInfoJson = JSON.stringify({
-      formulae: [{ versions: { stable: "2.1.0" } }],
+  describe("isUpdate", () => {
+    test("only counts newer releases in the installed major version", () => {
+      expect(Installation.isUpdate("1.19.0", "1.19.1")).toBe(true)
+      expect(Installation.isUpdate("1.19.0", "1.20.0")).toBe(true)
+      expect(Installation.isUpdate("1.19.0", "1.19.0")).toBe(false)
+      expect(Installation.isUpdate("1.19.0", "1.18.35")).toBe(false)
+      expect(Installation.isUpdate("1.19.0", "2.0.0")).toBe(false)
+      expect(Installation.isUpdate("1.9.0", "1.10.0")).toBe(true)
     })
+
+    test("compares preview builds within their channel", () => {
+      expect(Installation.isUpdate("0.0.0-dev-202610110139", "0.0.0-dev-202610120000")).toBe(true)
+      expect(Installation.isUpdate("0.0.0-dev-202610120000", "0.0.0-dev-202610110139")).toBe(false)
+    })
+
+    test("source builds only accept OpenCode 1 releases", () => {
+      expect(Installation.isUpdate("local", "1.19.0")).toBe(true)
+      expect(Installation.isUpdate("local", "2.0.0")).toBe(false)
+      expect(Installation.isUpdate("1.19.0", "not-a-version")).toBe(false)
+    })
+  })
+
+  // norm: version checks read the fork's own releases (fathom-x/norm), never
+  // npm or Homebrew, and skip owallet-v* releases that share the repo.
+  describe("latest", () => {
+    const atom = (...tags: string[]) =>
+      new Response(
+        `<feed>${tags.map((t) => `<link href="https://github.com/fathom-x/norm/releases/tag/${t}"/>`).join("")}</feed>`,
+        { status: 200 },
+      )
+
+    for (const method of ["curl", "npm", "brew", "unknown"] as const) {
+      const urls: string[] = []
+      testEffect(
+        testLayer((request) => {
+          urls.push(request.url)
+          return atom("owallet-v0.9.0", "v0.1.30", "v0.1.29")
+        }),
+      ).effect(`reads the newest norm tag from the releases feed for ${method}`, () =>
+        Effect.gen(function* () {
+          expect(yield* Installation.use.latest(method)).toBe("0.1.30")
+          expect(urls).toEqual(["https://github.com/fathom-x/norm/releases.atom"])
+        }),
+      )
+    }
+
     testEffect(
-      testLayer(
-        () => jsonResponse({}), // HTTP not used for tap formula
-        (cmd, args) => {
-          if (cmd === "brew" && args.includes("anomalyco/tap/opencode") && args.includes("--formula")) return "opencode"
-          if (cmd === "brew" && args.includes("--json=v2")) return brewInfoJson
-          return ""
-        },
-      ),
-    ).effect("reads brew tap info JSON via CLI", () =>
+      testLayer((request) => {
+        if (request.url.endsWith("releases.atom")) return new Response("not found", { status: 404 })
+        return jsonResponse([{ tag_name: "owallet-v0.9.0" }, { tag_name: "v0.1.31" }, { tag_name: "v0.1.30" }])
+      }),
+    ).effect("falls back to the releases API, skipping owallet releases", () =>
       Effect.gen(function* () {
-        const result = yield* Installation.use.latest("brew")
-        expect(result).toBe("2.1.0")
+        expect(yield* Installation.use.latest("curl")).toBe("0.1.31")
+      }),
+    )
+
+    testEffect(
+      testLayer((request) => {
+        if (request.url.endsWith("releases.atom")) return atom("owallet-v0.9.0")
+        return jsonResponse([{ tag_name: "owallet-v0.9.0" }])
+      }),
+    ).effect("fails when the repo has no norm release", () =>
+      Effect.gen(function* () {
+        expect(Exit.isFailure(yield* Installation.use.latest("curl").pipe(Effect.exit))).toBe(true)
       }),
     )
   })
 
   describe("upgrade", () => {
-    testEffect(
-      testLayer(
-        () => jsonResponse({}),
-        (cmd) => {
-          if (cmd === "npm") return { code: 1, stderr: "token=secret command output" }
-          return ""
-        },
-      ),
-    ).effect("returns sanitized typed errors for failed package upgrades", () =>
-      Effect.gen(function* () {
-        const error = yield* Effect.flip(Installation.use.upgrade("npm", "9.9.9"))
-        expect(error).toBeInstanceOf(Installation.UpgradeFailedError)
-        expect(error.stderr).toBe("Upgrade failed for npm (exit code 1).")
-        expect(error.message).toBe(error.stderr)
-        expect(error.stderr).not.toContain("secret")
-        expect(error.stderr).not.toContain("command output")
-      }),
-    )
-
     testEffect(
       testLayer(
         () => new Response("install script with token=secret", { status: 200 }),
@@ -212,7 +153,7 @@ describe("installation", () => {
       ),
     ).effect("returns sanitized typed errors when the curl install script fails", () =>
       Effect.gen(function* () {
-        const error = yield* Effect.flip(Installation.use.upgrade("curl", "9.9.9"))
+        const error = yield* Effect.flip(Installation.use.upgrade("curl", "1.99.9"))
         expect(error).toBeInstanceOf(Installation.UpgradeFailedError)
         expect(error.stderr).toBe("Upgrade failed for curl (exit code 1).")
         expect(error.message).toBe(error.stderr)
@@ -233,7 +174,70 @@ describe("installation", () => {
       ),
     ).effect("falls back to sh when bash is unavailable during curl upgrade", () =>
       Effect.gen(function* () {
-        yield* Installation.use.upgrade("curl", "9.9.9")
+        yield* Installation.use.upgrade("curl", "1.99.9")
+      }),
+    )
+  })
+
+  // norm: only the installer can upgrade norm. Package managers would install
+  // upstream opencode-ai, and the "major" upgrade would install OpenCode 2.
+  describe("upgrade per method", () => {
+    const spawned: string[] = []
+    const fetched: string[] = []
+    const layer = testLayer(
+      (request) => {
+        fetched.push(request.url)
+        return new Response("install script", { status: 200 })
+      },
+      (cmd, args) => {
+        spawned.push([cmd, ...args].join(" "))
+        return ""
+      },
+    )
+
+    testEffect(layer).effect("refuses every package manager without running anything", () =>
+      Effect.gen(function* () {
+        for (const method of ["npm", "yarn", "pnpm", "bun", "brew", "scoop", "choco"] as const) {
+          const error = yield* Effect.flip(Installation.use.upgrade(method, "0.1.99"))
+          expect(error).toBeInstanceOf(Installation.UpgradeFailedError)
+          expect(error.stderr).toContain(`norm is not distributed through ${method}`)
+          expect(error.stderr).toContain("fathom-x/norm/main/install")
+        }
+        expect(spawned).toEqual([])
+        expect(fetched).toEqual([])
+      }),
+    )
+
+    testEffect(layer).effect("upgrades curl installs with norm's own installer", () =>
+      Effect.gen(function* () {
+        yield* Installation.use.upgrade("curl", "0.1.99")
+        expect(fetched).toEqual(["https://raw.githubusercontent.com/fathom-x/norm/main/install"])
+      }),
+    )
+  })
+
+  describe("upgradeMajor", () => {
+    const spawned: string[] = []
+    const fetched: string[] = []
+    testEffect(
+      testLayer(
+        (request) => {
+          fetched.push(request.url)
+          return new Response("", { status: 200 })
+        },
+        (cmd, args) => {
+          spawned.push([cmd, ...args].join(" "))
+          return ""
+        },
+      ),
+    ).effect("never installs OpenCode 2", () =>
+      Effect.gen(function* () {
+        for (const method of ["curl", "npm", "pnpm", "bun", "yarn", "brew", "choco", "scoop"] as const) {
+          const error = yield* Effect.flip(Installation.use.upgradeMajor(method))
+          expect(error.stderr).toContain("norm has no major upgrade")
+        }
+        expect(spawned).toEqual([])
+        expect(fetched).toEqual([])
       }),
     )
   })

@@ -9,7 +9,7 @@ import { NormAgentModels } from "@opencode-ai/core/norm-agent-models"
 import { NormBalance } from "../../component/norm-balance"
 import path from "node:path"
 import fs from "node:fs/promises"
-import open from "open"
+import { openUrl } from "@opencode-ai/core/open"
 import { usd } from "../../util/norm-money"
 
 const id = "internal:sidebar-owallet"
@@ -540,7 +540,7 @@ function View(props: { api: TuiPluginApi; poller: StatusPoller }) {
           (fathom-x/norm#7): over ssh, this is the address to forward. (norm:
           the Overpay site's URL no longer shows here.) */}
       <text fg={theme().textMuted}>Admin Interface:</text>
-      <text fg={theme().textMuted} onMouseDown={() => void open(dashboard).catch(() => {})}>
+      <text fg={theme().textMuted} onMouseDown={() => void openUrl(dashboard).catch(() => {})}>
         {dashboard}
       </text>
     </box>

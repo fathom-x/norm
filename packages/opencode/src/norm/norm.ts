@@ -33,7 +33,7 @@ export const PROVIDER_ID = "overpay"
  * server error". This is the upstream release norm is synced to, the version
  * of `packages/plugin` (a test keeps the two equal; bump it on each sync).
  */
-export const PLUGIN_VERSION = "1.18.18"
+export const PLUGIN_VERSION = "1.19.6"
 export const MCP_NAME = "owallet"
 /** opencode names an MCP server's tools `<server>_<tool>`. */
 export const MCP_TOOL_PREFIX = `${MCP_NAME}_`
@@ -881,7 +881,9 @@ export async function ensureOverpayConnected(): Promise<void> {
  * rather than in upstream's prompt files, so syncs do not conflict.
  */
 export function renameAgent(prompt: string): string {
-  return prompt.replace(/^You are (?:OpenCode|opencode)\b/, "You are Norm")
+  return prompt
+    .replace(/^You are (?:OpenCode|opencode)\b/, "You are Norm")
+    .replace(/^You are (an AI agent powered by OpenCode)\b/, "You are Norm, $1")
 }
 
 export function systemPrompt(): string {

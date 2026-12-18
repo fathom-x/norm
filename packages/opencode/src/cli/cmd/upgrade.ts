@@ -46,7 +46,17 @@ export const UpgradeCommand = {
       }
     }
     prompts.log.info("Using method: " + method)
-    const target = args.target ? args.target.replace(/^v/, "") : await Installation.latest()
+
+    // norm: no `--major` (upstream's move to OpenCode 2, which would replace
+    // norm with a stock opencode). norm updates only from its own releases.
+    const target = args.target
+      ? args.target.replace(/^v/, "")
+      : await Installation.latest(method).catch(() => undefined)
+    if (!target) {
+      prompts.log.error("Couldn't check for updates")
+      prompts.outro("Done")
+      return
+    }
 
     // norm: the curl method's installer also manages the bundled owallet, so
     // "norm is already current" is not a no-op there — the installer skips

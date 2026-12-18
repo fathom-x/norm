@@ -74,7 +74,8 @@ syncs stay cheap:
   capabilities live in the tools owallet attaches server-side. It also
   tells the model its name: the addendum says "Your name is Norm … an
   opencode fork", and `Norm.renameAgent` swaps the name in the inherited
-  prompts' opening "You are OpenCode" line, so upstream's prompt files
+  prompts' opening "You are OpenCode" line (and GPT-6's "You are an AI agent
+  powered by OpenCode", `gpt-astra.txt`), so upstream's prompt files
   stay untouched.
 - **Real spend in the cost display** (three one-spot edits, all beside
   upstream's equivalent Copilot handling — keep them together when a
@@ -472,7 +473,16 @@ names, project `.opencode/` dirs, the `$schema` URL, and internal
 script: `norm upgrade` recognises only installer locations and refuses
 package-manager methods (probing for `opencode`/`opencode-ai` would find a
 *stock opencode* install), and `bin/norm` resolves `norm-<platform>-<arch>`
-packages should npm distribution ever be added.
+packages should npm distribution ever be added. `Installation.latest` reads
+norm's own releases for every method (releases.atom, then the releases API;
+`owallet-v*` skipped). Upstream's v1.19 update flow (the TUI's `/update`
+dialog and "/update to install vX" under the Welcome, fed by
+`cli/upgrade.ts`) is kept, minus its OpenCode 2 offer: `upgrade()` reports
+nothing when norm is current, `updateTarget` has no "major" target (the
+dialog says norm is up to date instead), `upgrade --major` is gone, and
+`Installation.upgradeMajor` refuses — it would have installed stock
+OpenCode 2 over the norm binary. Tests: `test/installation/installation.test.ts`,
+`packages/tui/test/component/dialog-update.test.ts`.
 
 ## Installing
 
