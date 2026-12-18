@@ -51,19 +51,22 @@ After Norman is installed, just run it:
 norman
 ```
 
-On the first launch Norman sets the bundled owallet up: you choose the
-wallet admin password at the prompt (it encrypts the wallet database and
-logs into the wallet dashboard; an exported `OWALLET_PASSWORD` skips the
-prompt), a wallet is generated, and Norman connects to Overpay — a browser
-login that links your wallet and authorizes the Norman session
-automatically. Connecting is part of getting started: an unlinked wallet
-can't buy anything, so Norman re-offers the login on every launch (and the
-sidebar says so) until it completes.
+On the first launch Norman sets the bundled owallet up with no password to
+choose: the wallet database is encrypted under a random password Norman
+keeps beside it (`~/.owallet/norman-password`, readable only by you; it is
+also the wallet dashboard's password), a wallet is generated, and Norman
+connects to Overpay — a login you approve from any device that links your
+wallet and authorizes the Norman session automatically. Connecting is part
+of getting started: an unlinked wallet can't buy anything, so Norman
+re-offers the login on every launch (and the sidebar says so) until it
+completes.
 
-On every later launch Norman requires the wallet admin password (validated,
-kept only for that session) before the TUI starts — export
-`OWALLET_PASSWORD` in your shell profile to skip the prompt, or set
-`NORMAN_DISABLE=1` to run Norman without the wallet.
+Later launches unlock the wallet by themselves, with a terminal or without,
+and the wallet stays unlocked while you are away, so an unattended `/loop`
+never stalls. A wallet that already has a password of its own is asked for
+it once, and Norman keeps it in the same file. An exported
+`OWALLET_PASSWORD` always wins; `NORMAN_DISABLE=1` runs Norman without the
+wallet.
 
 The seed phrase is never printed during setup. To back it up (recommended
 before funding the wallet), export it explicitly:

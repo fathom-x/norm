@@ -5,6 +5,7 @@ import os from "os"
 import fs from "fs/promises"
 import { existsSync, mkdirSync } from "fs"
 import { spawn, execFile } from "child_process"
+import { randomBytes } from "crypto"
 import { Global } from "@opencode-ai/core/global"
 import { NormBudget } from "@opencode-ai/core/norm-budget"
 import { NormPricing } from "@opencode-ai/core/norm-pricing"
@@ -459,11 +460,10 @@ function walletSetupFile() {
 
 /**
  * LEGACY: the password early norm builds used when setting a wallet up by
- * themselves (fathom-x/norm#18). New setups always prompt the user for a
- * password — no default — but wallets created back then carry the
- * defaultPassword marker, and `applyAutoSetupPassword` keeps restoring it
- * for them so their non-interactive starts don't break. Rotate with
- * owallet's own tooling to leave the default behind.
+ * themselves (fathom-x/norm#18). New setups get a random password kept
+ * beside the database (`walletPasswordFile`), but wallets created back then
+ * carry the defaultPassword marker, and `applyAutoSetupPassword` keeps
+ * restoring it for them.
  */
 export const DEFAULT_OWALLET_PASSWORD = "norm"
 
@@ -517,16 +517,72 @@ export async function recordOverpayAuthorized(authorized: boolean): Promise<void
 }
 
 /**
- * Make the auto-set-up wallet's default password available to this process
- * (serve auto-start, provider-key mint, CLI children) when the user hasn't
- * exported their own. Only applies to a DB the auto-setup created under the
- * default password — never guesses at a user-created database.
+ * The wallet password Norman keeps for the wallet, so nobody types one
+ * (management, 2026-12-18: no password friction, no auto-lock; the wallet
+ * only spends credits for now, and an unattended `/loop` must never stall
+ * because the wallet locked). A new wallet gets a random password,
+ * generated here and written to this file beside the database (mode 0600)
+ * before `owallet init` runs; a wallet whose owner chose a password is asked
+ * for it once and the answer is kept here too. Every launch, TTY or not,
+ * reads it into `OWALLET_PASSWORD` (`applyAutoSetupPassword`). An exported
+ * `OWALLET_PASSWORD` always wins. Random rather than a fixed default such as
+ * norm#18's "norm": a fixed word is public, so a copy of the database alone
+ * would open; this way it needs this file as well.
+ */
+export function walletPasswordFile(): string {
+  return path.join(path.dirname(owalletDbPath()), "norman-password")
+}
+
+export async function readStoredWalletPassword(): Promise<string | undefined> {
+  const text = await fs.readFile(walletPasswordFile(), "utf8").catch(() => undefined)
+  const password = text?.trim()
+  return password ? password : undefined
+}
+
+export async function storeWalletPassword(password: string): Promise<void> {
+  const file = walletPasswordFile()
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  await fs.writeFile(tmp, password + "\n", { mode: 0o600 })
+  await fs.rename(tmp, file)
+}
+
+/** A new random wallet password (256 bits, base64url). */
+export function generateWalletPassword(): string {
+  return randomBytes(32).toString("base64url")
+}
+
+/**
+ * Make the wallet's password available to this process (serve auto-start,
+ * provider-key mint, CLI children) when the user hasn't exported their own:
+ * the password Norman keeps beside the database, else the legacy default of
+ * a wallet an early norm set up under "norm".
  */
 export async function applyAutoSetupPassword(): Promise<void> {
   if (process.env.OWALLET_PASSWORD) return
+  const stored = await readStoredWalletPassword()
+  if (stored) {
+    process.env.OWALLET_PASSWORD = stored
+    return
+  }
   if (await readAutoSetupDefaultPassword()) {
     process.env.OWALLET_PASSWORD = DEFAULT_OWALLET_PASSWORD
   }
+}
+
+/**
+ * The password a new wallet is set up with: an exported OWALLET_PASSWORD,
+ * else one kept from an earlier attempt that didn't finish, else a new
+ * random one, kept before `owallet init` so a database never exists
+ * without its password on disk.
+ */
+async function setupPassword(): Promise<string> {
+  if (process.env.OWALLET_PASSWORD) return process.env.OWALLET_PASSWORD
+  const stored = await readStoredWalletPassword()
+  if (stored) return stored
+  const password = generateWalletPassword()
+  await storeWalletPassword(password)
+  return password
 }
 
 /**
@@ -565,10 +621,10 @@ function runQuiet(bin: string, args: string[], env: NodeJS.ProcessEnv): Promise<
 }
 
 /**
- * First-run setup for a bundled owallet: the user chooses the wallet's
- * admin password at the terminal (no default — it encrypts the database at
- * rest and logs into the wallet dashboard; an exported OWALLET_PASSWORD
- * wins and skips the prompt), then a wallet is generated automatically.
+ * First-run setup for a bundled owallet, with no password to choose: the
+ * wallet is set up under a random password Norman keeps beside the database
+ * (`setupPassword`; an exported OWALLET_PASSWORD wins), then a wallet is
+ * generated automatically.
  * The seed phrase is NOT printed (`generate`'s stdout is discarded); the
  * user backs it up on demand with `owallet export key --format mnemonic`.
  * Connecting to Overpay is mandatory and runs last — the browser OAuth
@@ -589,31 +645,10 @@ async function autoWalletSetup(
       "",
     ].join("\n"),
   )
-  let password = process.env.OWALLET_PASSWORD
-  if (!password) {
-    process.stderr.write(
-      "Choose the wallet admin password. It encrypts the wallet database at\n" +
-        "rest and logs into the wallet dashboard.\n",
-    )
-    for (let attempt = 0; ; attempt++) {
-      const first = await askSecret("Wallet admin password: ")
-      if (first) {
-        const confirm = await askSecret("Confirm password: ")
-        if (confirm === first) {
-          password = first
-          break
-        }
-      }
-      if (attempt >= 2) {
-        process.stderr.write("Giving up — Norman will offer wallet setup again on the next launch.\n")
-        return
-      }
-      process.stderr.write(first ? "Passwords did not match, try again.\n" : "Password cannot be empty, try again.\n")
-    }
-  }
+  const password = await setupPassword()
   // OWALLET_PASSWORD makes `init` non-interactive and unlocks the DB for
   // `generate`; OWALLET_WALLET_PASSWORD short-circuits generate's separate
-  // per-wallet (web admin) password prompt with the same chosen password.
+  // per-wallet (web admin) password prompt with the same password.
   // Both run with stdout discarded — generate's stdout carries the seed
   // phrase.
   const env = {
@@ -638,10 +673,8 @@ async function autoWalletSetup(
     }
   }
   await recordAutoSetup(false)
-  // Keep the password in this process's env so the bootstrap that runs
-  // next can start `owallet serve` and mint the provider key. It is not
-  // persisted: export OWALLET_PASSWORD in your shell profile to keep
-  // auto-start working across launches (said below, post-connect).
+  // The bootstrap that runs next starts `owallet serve` and mints the
+  // provider key with it; later launches read it from the password file.
   process.env.OWALLET_PASSWORD = password
 
   // Connecting to Overpay is part of getting started, not an option: norm
@@ -663,11 +696,13 @@ async function autoWalletSetup(
       : "Overpay connect didn't complete — Norman will retry on the next launch\n" +
           "(or run `owallet authorize` yourself).\n",
   )
-  process.stderr.write(
-    "\nTo let Norman start owallet automatically on future launches, export\n" +
-      "OWALLET_PASSWORD in your shell profile; otherwise run `owallet serve`\n" +
-      "yourself before starting norm.\n",
-  )
+  process.stderr.write(dashboardPasswordNote(password))
+}
+
+/** Where the wallet dashboard's password is, when Norman made it up. */
+function dashboardPasswordNote(password: string): string {
+  if (process.env.OWALLET_PASSWORD === password && !existsSync(walletPasswordFile())) return ""
+  return `\nThe wallet dashboard's password is in ${walletPasswordFile()}.\n`
 }
 
 /**
@@ -677,12 +712,11 @@ async function autoWalletSetup(
  * no hint. Runs before the TUI owns the terminal.
  *
  * A bundled owallet gets the zero-question path (`autoWalletSetup` above).
- * A pre-existing (system) owallet keeps the interactive offer below — its
- * owner may have their own password conventions, so norm asks instead of
- * assuming: the database password is collected once (an exported
- * OWALLET_PASSWORD wins) and handed to the child commands, then kept in
- * this process's env so the bootstrap that runs moments later can
- * auto-start the server and mint the overpay key for this very session.
+ * A pre-existing (system) owallet keeps the offer below (Y/n, and the seed
+ * phrase is shown), but no password is asked for either: it gets the same
+ * random password kept beside the database, handed to the child commands
+ * and kept in this process's env so the bootstrap that runs moments later
+ * can auto-start the server and mint the overpay key for this very session.
  * `ask`/`askSecret` are injected by the CLI layer (UI.input /
  * UI.inputSecret) so this module stays UI-free. A decline is recorded and
  * not asked again; an aborted or failed setup is re-offered on the next
@@ -709,8 +743,7 @@ export async function firstRunWalletSetup(
       "Norman routes the overpay provider through a local owallet server, but",
       `there is no wallet database yet (${owalletDbPath()}).`,
       "",
-      "Setting one up runs `owallet init` (choose the database password that",
-      "encrypts everything at rest) and `owallet generate` (mint a seed",
+      "Setting one up runs `owallet init` and `owallet generate` (mint a seed",
       "phrase — write it down).",
       "",
     ].join("\n"),
@@ -725,29 +758,17 @@ export async function firstRunWalletSetup(
     return
   }
 
-  let password = process.env.OWALLET_PASSWORD
-  if (!password) {
-    for (let attempt = 0; ; attempt++) {
-      const first = await askSecret("Choose a database password (encrypts the wallet at rest): ")
-      if (first) {
-        const confirm = await askSecret("Confirm database password: ")
-        if (confirm === first) {
-          password = first
-          break
-        }
-      }
-      if (attempt >= 2) {
-        process.stderr.write("Giving up — Norman will offer wallet setup again on the next launch.\n")
-        return
-      }
-      process.stderr.write(first ? "Passwords did not match, try again.\n" : "Password cannot be empty, try again.\n")
-    }
-  }
+  const password = await setupPassword()
 
   // OWALLET_PASSWORD makes `init` non-interactive and unlocks the DB for
-  // `generate`; generate still prompts for the separate per-wallet (web
-  // admin) password and prints the seed phrase on the inherited terminal.
-  const env = { ...process.env, OWALLET_PASSWORD: password }
+  // `generate`; OWALLET_WALLET_PASSWORD answers generate's per-wallet (web
+  // admin) password prompt. generate prints the seed phrase on the
+  // inherited terminal.
+  const env = {
+    ...process.env,
+    OWALLET_PASSWORD: password,
+    OWALLET_WALLET_PASSWORD: process.env.OWALLET_WALLET_PASSWORD || password,
+  }
   for (const step of ["init", "generate"]) {
     const args = [step]
     process.stderr.write(`\nRunning \`owallet ${args.join(" ")}\`...\n`)
@@ -763,10 +784,8 @@ export async function firstRunWalletSetup(
     }
   }
 
-  // Keep the password in this process's env: the bootstrap that runs next
-  // picks it up to start `owallet serve` and mint the provider key. It is
-  // not persisted anywhere — export it in the shell to keep auto-start
-  // working across launches.
+  // The bootstrap that runs next picks it up to start `owallet serve` and
+  // mint the provider key; later launches read it from the password file.
   process.env.OWALLET_PASSWORD = password
 
   // Same mandate as the auto path: a norm wallet gets started by
@@ -779,47 +798,37 @@ export async function firstRunWalletSetup(
       ? "Connected to Overpay.\n"
       : "Overpay connect didn't complete — Norman will retry on the next launch.\n",
   )
-  process.stderr.write(
-    "\nnorm will now start `owallet serve` and mint an overpay provider key\n" +
-      "for this session. To keep that automatic across launches, export\n" +
-      "OWALLET_PASSWORD in your shell profile (or run `owallet serve`\n" +
-      "yourself before starting Norman).\n",
-  )
+  process.stderr.write(dashboardPasswordNote(password))
 }
 
 /**
- * The launch password gate: with a wallet present, starting norm REQUIRES
- * the wallet admin password unless OWALLET_PASSWORD is exported. Earlier
- * versions skipped the prompt whenever a serve was already answering (a
- * detached serve survives norm exiting) or the legacy default-password
- * marker restored "norm" silently — both made norm open without ever
- * asking, which defeats requiring a password at all. Now the prompt fires
- * on every TTY launch: validated by a read-only `owallet provider-key
- * list` (unlocks the DB directly, running serve or not, touches nothing),
- * kept in this process's env only — never persisted. Three failures exit.
- * Non-TTY launches can't prompt and keep the old behavior via
- * `applyAutoSetupPassword` in the bootstrap.
+ * Unlock at launch without asking: an exported OWALLET_PASSWORD, the
+ * password Norman keeps beside the database, or the legacy default
+ * (`applyAutoSetupPassword`). Only a wallet whose owner chose a password
+ * before Norman kept one is asked, once: a password that unlocks it is
+ * written to the password file, so no later launch asks again and an
+ * unattended run (`norman run`, a `/loop`) never stalls on a locked wallet.
+ * Checked with a read-only `owallet provider-key list`, which unlocks the
+ * database directly, running serve or not, and touches nothing. Without a
+ * terminal nothing can be asked; the bootstrap then can't start owallet
+ * and says so with NORMAN_DEBUG=1.
  */
 export async function ensureServePassword(askSecret: (prompt: string) => Promise<string>): Promise<void> {
   if (disabled()) return
   applySandboxEnv()
-  if (!process.stdin.isTTY || !process.stdout.isTTY) return
+  await applyAutoSetupPassword().catch(() => {})
   if (process.env.OWALLET_PASSWORD) return
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return
   if (!existsSync(owalletDbPath())) return
   const bin = await owalletBinary()
   if (!bin) return
-  const legacyDefault = await readAutoSetupDefaultPassword().catch(() => false)
   process.stderr.write(
-    "\nnorm needs the wallet admin password to start (export OWALLET_PASSWORD\n" +
-      "in your shell profile to skip this prompt).\n" +
-      (legacyDefault
-        ? `This wallet was auto-created by an earlier Norman under the default\n` +
-          `password ("${DEFAULT_OWALLET_PASSWORD}").\n`
-        : ""),
+    "\nThis wallet has a password of its own. Type it once and Norman will\n" +
+      `keep it in ${walletPasswordFile()},\n` +
+      "so you won't be asked again.\n",
   )
-  let lastError = ""
   for (let attempt = 0; attempt < 3; attempt++) {
-    const password = await askSecret("Wallet admin password: ")
+    const password = await askSecret("Wallet password: ")
     if (password) {
       const result = await runQuiet(bin, ["provider-key", "list"], {
         ...process.env,
@@ -827,19 +836,17 @@ export async function ensureServePassword(askSecret: (prompt: string) => Promise
       })
       if (result.code === 0) {
         process.env.OWALLET_PASSWORD = password
+        await storeWalletPassword(password).catch((error) =>
+          process.stderr.write(`Couldn't save the password (${error}); you'll be asked again next time.\n`),
+        )
         return
       }
-      lastError = result.stderr.trim()
     }
     process.stderr.write(
-      password ? "That password didn't unlock the wallet database — try again.\n" : "Password cannot be empty.\n",
+      password ? "That password didn't unlock the wallet database. Try again.\n" : "Password cannot be empty.\n",
     )
   }
-  process.stderr.write(
-    `Wrong wallet admin password${lastError ? ` (${lastError})` : ""}.\n` +
-      "Set NORMAN_DISABLE=1 to run Norman without the wallet.\n",
-  )
-  process.exit(1)
+  process.stderr.write("Starting without the wallet; Overpay models won't be available this time.\n")
 }
 
 /**
@@ -1134,19 +1141,17 @@ function binaryVersion(bin: string): Promise<string | undefined> {
 }
 
 /**
- * How long a serve norm starts may sit with no requests before it exits and
- * so locks the wallet (fathom-x/norm#25). The serve is shared and outlives
- * norm, so norm never kills it; instead it stops itself once nothing uses
- * it. Every open norm window polls `/v1/status`, which keeps it up, and the
- * provider's revive path starts it again on the next request after it
- * locked. `NORMAN_OWALLET_IDLE_TIMEOUT` overrides the default (`0` or `off`:
- * run until stopped, as before).
+ * How long a serve Norman starts may sit with no requests before it exits and
+ * so locks the wallet (fathom-x/norm#25). Off by default since management's
+ * call of 2026-12-18 (no auto-lock): a locked wallet stalled unattended work
+ * such as a `/loop` checking a server every hour, so the serve runs until
+ * stopped. `NORMAN_OWALLET_IDLE_TIMEOUT` (`30m`, `2h`, ...) turns the lock back
+ * on; `0` or `off` is the default. The serve is shared and outlives Norman,
+ * which never kills it.
  */
-export const IDLE_TIMEOUT = "30m"
-
 export function idleTimeout(): string | undefined {
   const value = process.env.NORMAN_OWALLET_IDLE_TIMEOUT?.trim()
-  if (value === undefined || value === "") return IDLE_TIMEOUT
+  if (value === undefined || value === "") return undefined
   if (value === "off" || /^0+[a-z]*$/i.test(value)) return undefined
   return value
 }
@@ -1684,7 +1689,10 @@ export async function diagnose() {
       binary: (await owalletBinary()) ?? null,
       db_path: owalletDbPath(),
       db_exists: existsSync(owalletDbPath()),
-      password_set: Boolean(process.env.OWALLET_PASSWORD) || (await readAutoSetupDefaultPassword()),
+      password_set:
+        Boolean(process.env.OWALLET_PASSWORD) ||
+        Boolean(await readStoredWalletPassword()) ||
+        (await readAutoSetupDefaultPassword()),
       serve_reachable: reachable,
       serve_version: reachable ? ((await serveVersion(base)) ?? null) : null,
       overpay_authorized: (await readOverpayAuthorized()) ?? null,
