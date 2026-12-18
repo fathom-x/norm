@@ -3,7 +3,9 @@ use url::Url;
 use crate::auth::Auth;
 use crate::client::{Client, Request};
 use crate::error::Error;
-use crate::models::{OAuthClient, OAuthClientRequest, OAuthServerMetadata, OAuthToken};
+use crate::models::{
+    OAuthClient, OAuthClientRequest, OAuthDeviceAuthorization, OAuthServerMetadata, OAuthToken,
+};
 use crate::pkce::Pkce;
 use crate::response::Response;
 
@@ -81,4 +83,61 @@ impl OAuthApi<'_> {
         request.accept_json = false;
         Ok(Response::new(self.0.execute(request, Auth::None).await?))
     }
+
+    /// Start a sign-in the person approves from another device (RFC 8628;
+    /// see [`crate::flows::DeviceFlow`]). PKCE is required here too.
+    pub async fn start_device_authorization(
+        &self,
+        client_id: &str,
+        client_name: &str,
+        scope: &str,
+        code_challenge: &str,
+    ) -> Result<Response<OAuthDeviceAuthorization>, Error> {
+        let fields = [
+            ("client_id", client_id),
+            ("client_name", client_name),
+            ("scope", scope),
+            ("code_challenge", code_challenge),
+            ("code_challenge_method", Pkce::method()),
+        ];
+        let mut request = Request::post("/oauth/device_authorization").form(
+            fields
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect(),
+        );
+        request.accept_json = false;
+        Ok(Response::new(self.0.execute(request, Auth::None).await?))
+    }
+
+    /// One poll for a device sign-in's token. Until the person decides it
+    /// fails with a 400 whose `error` (the [`crate::ApiError`]'s `message`)
+    /// is `authorization_pending` or `slow_down`.
+    pub async fn exchange_device_code(
+        &self,
+        client_id: &str,
+        device_code: &str,
+        verifier: &str,
+    ) -> Result<Response<OAuthToken>, Error> {
+        let fields = [
+            ("grant_type", DEVICE_CODE_GRANT_TYPE),
+            ("client_id", client_id),
+            ("device_code", device_code),
+            ("code_verifier", verifier),
+        ];
+        let mut request = Request::post("/oauth/token").form(
+            fields
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect(),
+        );
+        request.accept_json = false;
+        Ok(Response::new(self.0.execute(request, Auth::None).await?))
+    }
 }
+
+/// RFC 8628's grant type for polling with a device code.
+pub(crate) const DEVICE_CODE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
+
+/// The `redirect_uri` of the code the approval page shows for pasting.
+pub const OOB_REDIRECT_URI: &str = "urn:ietf:wg:oauth:2.0:oob";
