@@ -27,14 +27,14 @@ import { Truncate } from "@/tool/truncate"
 import { disposeAllInstances, TestInstance } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 
-// The test preload turns the norm layer off (NORM_DISABLE=1), and background
+// The test preload turns the norm layer off (NORMAN_DISABLE=1), and background
 // commands with it. Opt back in for these alone.
 beforeEach(() => {
-  process.env.NORM_DISABLE_WAKE = "0"
+  process.env.NORMAN_DISABLE_WAKE = "0"
 })
 
 afterEach(async () => {
-  delete process.env.NORM_DISABLE_WAKE
+  delete process.env.NORMAN_DISABLE_WAKE
   await disposeAllInstances()
 })
 
@@ -232,7 +232,7 @@ describe("bash run_in_background", () => {
       expect(Object.keys(on.parameters.fields)).toContain("run_in_background")
       expect(on.description).toContain("# Background commands")
 
-      process.env.NORM_DISABLE_WAKE = "1"
+      process.env.NORMAN_DISABLE_WAKE = "1"
       const off = yield* Tool.init(yield* ShellTool)
       expect(Object.keys((off.jsonSchema as { properties: object }).properties).toSorted()).toEqual([
         "command",

@@ -58,9 +58,9 @@ describe("per-message limit", () => {
       },
     }
     // Build the hooks without the owallet bootstrap, then enable norm to call them.
-    process.env.NORM_DISABLE = "1"
+    process.env.NORMAN_DISABLE = "1"
     const hooks = await NormOwalletPlugin({ client } as any)
-    delete process.env.NORM_DISABLE
+    delete process.env.NORMAN_DISABLE
     const call = async () => {
       const output = { headers: {} as Record<string, string> }
       await hooks["chat.headers"]!({ sessionID: "ses_h", model: { providerID: Norm.PROVIDER_ID } } as any, output)
@@ -100,24 +100,24 @@ describe("order sessions", () => {
 
   test("owallet tool calls carry the conversation; other servers' do not", async () => {
     Norm.trackOrderSessions(Norm.sessionAccess(client))
-    delete process.env.NORM_DISABLE
+    delete process.env.NORMAN_DISABLE
     try {
       expect(await Norm.mcpCallMeta("owallet_get_wallet_orders", "ses_grand")).toEqual({
         [Norm.MCP_SESSION_META]: "ses_root",
       })
       expect(await Norm.mcpCallMeta("github_create_issue", "ses_grand")).toBeUndefined()
-      process.env.NORM_DISABLE = "1"
+      process.env.NORMAN_DISABLE = "1"
       expect(await Norm.mcpCallMeta("owallet_get_wallet_orders", "ses_grand")).toBeUndefined()
     } finally {
-      process.env.NORM_DISABLE = "1"
+      process.env.NORMAN_DISABLE = "1"
     }
   })
 
   test("chat requests name the root as the session their orders belong to", async () => {
     const { NormOwalletPlugin } = await import("@/plugin/norm")
-    process.env.NORM_DISABLE = "1"
+    process.env.NORMAN_DISABLE = "1"
     const hooks = await NormOwalletPlugin({ client } as any)
-    delete process.env.NORM_DISABLE
+    delete process.env.NORMAN_DISABLE
     try {
       const output = { headers: {} as Record<string, string> }
       await hooks["chat.headers"]!({ sessionID: "ses_grand", model: { providerID: Norm.PROVIDER_ID } } as any, output)
@@ -125,7 +125,7 @@ describe("order sessions", () => {
       expect(output.headers["x-session-id"]).toBe("ses_grand")
       expect(output.headers[Norm.ORDER_SESSION_HEADER]).toBe("ses_root")
     } finally {
-      process.env.NORM_DISABLE = "1"
+      process.env.NORMAN_DISABLE = "1"
     }
   })
 })
@@ -168,7 +168,7 @@ describe("norm's provider key", () => {
   let server: ReturnType<typeof Bun.serve>
   let saved: Record<string, string | undefined>
   let savedAuth: string | undefined
-  const VARS = ["HOME", "PATH", "NORM_OWALLET_URL", "OWALLET_PASSWORD", "NORM_HOME", "OWALLET_DB_PATH", "OWALLET_HOME", "NORM_DISABLE"]
+  const VARS = ["HOME", "PATH", "NORMAN_OWALLET_URL", "OWALLET_PASSWORD", "NORMAN_HOME", "OWALLET_DB_PATH", "OWALLET_HOME", "NORMAN_DISABLE"]
   // Which keys the fake owallet says can spend.
   let spendKeys: Set<string>
 
@@ -177,7 +177,7 @@ describe("norm's provider key", () => {
   beforeEach(async () => {
     home = await fs.mkdtemp(path.join(os.tmpdir(), "norm-key-test-"))
     saved = Object.fromEntries(VARS.map((k) => [k, process.env[k]]))
-    for (const k of ["NORM_HOME", "OWALLET_DB_PATH", "OWALLET_HOME", "NORM_DISABLE"]) delete process.env[k]
+    for (const k of ["NORMAN_HOME", "OWALLET_DB_PATH", "OWALLET_HOME", "NORMAN_DISABLE"]) delete process.env[k]
     process.env.HOME = home
     process.env.PATH = path.join(home, "nowhere")
     process.env.OWALLET_PASSWORD = "pw"
@@ -204,7 +204,7 @@ describe("norm's provider key", () => {
         return Response.json({ key_can_spend: spendKeys.has(key) })
       },
     })
-    process.env.NORM_OWALLET_URL = `http://127.0.0.1:${server.port}`
+    process.env.NORMAN_OWALLET_URL = `http://127.0.0.1:${server.port}`
 
     savedAuth = await fs.readFile(authFile(), "utf8").catch(() => undefined)
     await fs.rm(authFile(), { force: true })
@@ -322,12 +322,12 @@ describe("turn cost from owallet's usage", () => {
 describe("owallet MCP purchases", () => {
   let saved: string | undefined
   beforeEach(async () => {
-    saved = process.env.NORM_DISABLE
+    saved = process.env.NORMAN_DISABLE
     await fs.rm(NormBudget.file(), { force: true })
   })
   afterEach(async () => {
-    if (saved === undefined) delete process.env.NORM_DISABLE
-    else process.env.NORM_DISABLE = saved
+    if (saved === undefined) delete process.env.NORMAN_DISABLE
+    else process.env.NORMAN_DISABLE = saved
     await fs.rm(NormBudget.file(), { force: true })
   })
 
@@ -342,9 +342,9 @@ describe("owallet MCP purchases", () => {
         messages: async () => ({ data: [{ info: { role: "assistant", cost: 0.5 } }] }),
       },
     }
-    process.env.NORM_DISABLE = "1"
+    process.env.NORMAN_DISABLE = "1"
     const hooks = await NormOwalletPlugin({ client } as any)
-    delete process.env.NORM_DISABLE
+    delete process.env.NORMAN_DISABLE
     return hooks
   }
 

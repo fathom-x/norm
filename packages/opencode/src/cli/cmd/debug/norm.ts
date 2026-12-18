@@ -6,11 +6,12 @@ import { effectCmd } from "../../effect-cmd"
 // Overpay link, marketplace models) — what the TUI sidebar shows, for scripts
 // and coding agents that can't look at the TUI.
 export const NormCommand = effectCmd({
-  command: "norm",
-  describe: "show norm's owallet/Overpay state as JSON",
+  command: "norman",
+  aliases: ["norm"],
+  describe: "show Norman's owallet/Overpay state as JSON",
   builder: (yargs) =>
     yargs.option("bootstrap", {
-      describe: "run norm's startup bootstrap first (auto-start owallet serve, mint a provider key)",
+      describe: "run Norman's startup bootstrap first (auto-start owallet serve, mint a provider key)",
       type: "boolean",
       default: false,
     }),

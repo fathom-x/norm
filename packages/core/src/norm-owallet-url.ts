@@ -1,3 +1,4 @@
+import "./norm-env"
 export * as NormOwalletUrl from "./norm-owallet-url"
 
 import path from "path"
@@ -24,8 +25,8 @@ import { Global } from "./global"
 // /health (`Norm.startServer`).
 
 declare global {
-  /** Build-time switch (script/build.ts, `NORM_OVERPAY_URL=on|off`); see `switchingEnabled`. */
-  const NORM_OVERPAY_URL_ENABLED: boolean
+  /** Build-time switch (script/build.ts, `NORMAN_OVERPAY_URL=on|off`); see `switchingEnabled`. */
+  const NORMAN_OVERPAY_URL_ENABLED: boolean
 }
 
 export const DEFAULT_OVERPAY_URL = "https://overpay.com"
@@ -33,13 +34,13 @@ export const DEFAULT_OVERPAY_URL = "https://overpay.com"
 /**
  * Whether this build lets the user choose the Overpay (`OVERPAY_URL` and the
  * older variables below). A compiled norm takes it from the build
- * (`NORM_OVERPAY_URL=on|off`, decided per target in script/build.ts); a
+ * (`NORMAN_OVERPAY_URL=on|off`, decided per target in script/build.ts); a
  * build with it off always talks to overpay.com, whatever the environment
  * says. Running from source, it is on. Read on every call, so a test can set
- * `globalThis.NORM_OVERPAY_URL_ENABLED`.
+ * `globalThis.NORMAN_OVERPAY_URL_ENABLED`.
  */
 export function switchingEnabled(): boolean {
-  return typeof NORM_OVERPAY_URL_ENABLED === "boolean" ? NORM_OVERPAY_URL_ENABLED : true
+  return typeof NORMAN_OVERPAY_URL_ENABLED === "boolean" ? NORMAN_OVERPAY_URL_ENABLED : true
 }
 export const DEFAULT_PORT = 8765
 
@@ -60,7 +61,7 @@ function clean(value: string | undefined) {
  * `OVERPAY_RAILS_URL`), so norm and the serve it starts agree; then
  * overpay.com.
  *
- * `NORM_OWALLET_ENV=staging|dev` is the old way of choosing and still works
+ * `NORMAN_OWALLET_ENV=staging|dev` is the old way of choosing and still works
  * for now: staging takes `OVERPAY_RAILS_URL_STAGING`, dev
  * `OVERPAY_RAILS_URL_DEV` or localhost:3001. Staging has no built-in URL, so
  * without one this returns undefined and norm refuses to start a serve
@@ -73,7 +74,7 @@ export function overpayUrl(): string | undefined {
   if (!switchingEnabled()) return DEFAULT_OVERPAY_URL
   const explicit = clean(process.env.OVERPAY_URL)
   if (explicit) return explicit
-  const legacy = process.env.NORM_OWALLET_ENV
+  const legacy = process.env.NORMAN_OWALLET_ENV
   if (legacy === "staging") return clean(process.env.OVERPAY_RAILS_URL_STAGING)
   if (legacy === "dev") return clean(process.env.OVERPAY_RAILS_URL_DEV) ?? "http://localhost:3001"
   return clean(process.env.OVERPAY_RAILS_URL_PROD) ?? clean(process.env.OVERPAY_RAILS_URL) ?? DEFAULT_OVERPAY_URL
@@ -114,7 +115,7 @@ export function hashedPort(host: string): number {
 }
 
 /**
- * The port a sandboxed owallet serves on: derived from the `NORM_HOME` root,
+ * The port a sandboxed owallet serves on: derived from the `NORMAN_HOME` root,
  * so it is stable across launches and distinct per sandbox. A sandbox must
  * not default to the ordinary port, or norm would reuse the real wallet's
  * running serve.
@@ -123,9 +124,9 @@ export function sandboxPort(root: string): number {
   return SANDBOX_PORT_BASE + (hash(root) % SANDBOX_PORT_SPAN)
 }
 
-/** `NORM_HOME`, made absolute, or undefined when unset. */
+/** `NORMAN_HOME`, made absolute, or undefined when unset. */
 export function normHome(): string | undefined {
-  const value = process.env.NORM_HOME?.trim()
+  const value = process.env.NORMAN_HOME?.trim()
   return value ? path.resolve(value) : undefined
 }
 
@@ -167,15 +168,15 @@ export function portFor(url: string | undefined): number {
 }
 
 /**
- * Base URL of the owallet serve. A `NORM_HOME` sandbox always uses its own
- * port: a leftover exported `NORM_OWALLET_URL` is how a "sandboxed" norm once
- * ended up on the real wallet's serve. Otherwise `NORM_OWALLET_URL` pins it,
+ * Base URL of the owallet serve. A `NORMAN_HOME` sandbox always uses its own
+ * port: a leftover exported `NORMAN_OWALLET_URL` is how a "sandboxed" norm once
+ * ended up on the real wallet's serve. Otherwise `NORMAN_OWALLET_URL` pins it,
  * and without that the port comes from the Overpay URL.
  */
 export function owalletUrl(): string {
   const root = normHome()
   if (root) return `http://127.0.0.1:${sandboxPort(root)}`
-  const pinned = clean(process.env.NORM_OWALLET_URL)
+  const pinned = clean(process.env.NORMAN_OWALLET_URL)
   if (pinned) return pinned
   return `http://127.0.0.1:${portFor(overpayUrl())}`
 }

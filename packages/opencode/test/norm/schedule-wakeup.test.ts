@@ -34,14 +34,14 @@ import { Ripgrep } from "@opencode-ai/core/ripgrep"
 import { disposeAllInstances, withTmpdirInstance } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 
-// The test preload runs with the norm layer off (NORM_DISABLE=1), which takes
+// The test preload runs with the norm layer off (NORMAN_DISABLE=1), which takes
 // these tools with it. Opt back in for the tools alone.
 beforeEach(() => {
-  process.env.NORM_DISABLE_WAKE = "0"
+  process.env.NORMAN_DISABLE_WAKE = "0"
 })
 
 afterEach(async () => {
-  delete process.env.NORM_DISABLE_WAKE
+  delete process.env.NORMAN_DISABLE_WAKE
   await disposeAllInstances()
 })
 
@@ -322,18 +322,18 @@ describe("ScheduleWakeup", () => {
       expect(denied.has("bash")).toBe(false)
 
       expect((yield* NormTools.infos).map((tool) => tool.id)).toContain("ScheduleWakeup")
-      process.env.NORM_DISABLE_WAKE = "1"
+      process.env.NORMAN_DISABLE_WAKE = "1"
       expect(yield* NormTools.infos).toEqual([])
       expect(NormTools.primaryOnly()).toEqual([])
 
-      // Unset, they follow NORM_DISABLE.
-      delete process.env.NORM_DISABLE_WAKE
-      const layer = process.env.NORM_DISABLE
-      process.env.NORM_DISABLE = "1"
+      // Unset, they follow NORMAN_DISABLE.
+      delete process.env.NORMAN_DISABLE_WAKE
+      const layer = process.env.NORMAN_DISABLE
+      process.env.NORMAN_DISABLE = "1"
       expect(NormTools.disabled()).toBe(true)
-      delete process.env.NORM_DISABLE
+      delete process.env.NORMAN_DISABLE
       expect(NormTools.disabled()).toBe(false)
-      if (layer !== undefined) process.env.NORM_DISABLE = layer
+      if (layer !== undefined) process.env.NORMAN_DISABLE = layer
     }),
   )
 

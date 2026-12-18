@@ -21,13 +21,13 @@ export const WAKEUP = "wakeup"
 const FALLBACK_DELAY = Duration.minutes(20)
 
 /**
- * `NORM_DISABLE_WAKE=1` leaves out everything built on this layer (the
+ * `NORMAN_DISABLE_WAKE=1` leaves out everything built on this layer (the
  * scheduling and background tools, `/loop`, bash's `run_in_background`).
- * Unset, they follow the rest of the norm layer (`NORM_DISABLE`);
- * `NORM_DISABLE_WAKE=0` keeps them regardless.
+ * Unset, they follow the rest of the norm layer (`NORMAN_DISABLE`);
+ * `NORMAN_DISABLE_WAKE=0` keeps them regardless.
  */
 export function disabled() {
-  const flag = process.env.NORM_DISABLE_WAKE
+  const flag = process.env.NORMAN_DISABLE_WAKE
   if (flag === "1" || flag === "true") return true
   if (flag === "0" || flag === "false") return false
   return Norm.disabled()

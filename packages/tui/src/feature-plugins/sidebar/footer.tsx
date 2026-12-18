@@ -52,7 +52,7 @@ function View(props: { api: TuiPluginApi; sessionID: string }) {
       <text fg={theme().textMuted}>
         <span style={{ fg: theme().success }}>•</span>{" "}
         <span style={{ fg: theme().text }}>
-          <b>norm</b>
+          <b>Norman</b>
         </span>{" "}
         <span>{props.api.app.version}</span>
       </text>

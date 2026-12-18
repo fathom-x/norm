@@ -25,16 +25,16 @@ export class OwalletDownError extends Error {
 // retrying cannot fix any of these.
 export function message(reason: Exclude<Norm.ServerDown, "remote">) {
   if (reason === "no-password")
-    return "owallet has stopped, and norm cannot restart it without the wallet password. Quit norm and open it again to enter the password, or start `owallet serve` yourself."
+    return "owallet has stopped, and Norman cannot restart it without the wallet password. Quit Norman and open it again to enter the password, or start `owallet serve` yourself."
   if (reason === "no-binary")
-    return "owallet has stopped, and norm cannot find the owallet program to restart it. Run `norm upgrade` to install it again."
+    return "owallet has stopped, and Norman cannot find the owallet program to restart it. Run `norman upgrade` to install it again."
   if (reason === "no-wallet")
-    return "owallet has stopped, and its wallet database is missing, so norm cannot restart it. Run `norm debug norm` to see where norm expects the wallet."
+    return "owallet has stopped, and its wallet database is missing, so Norman cannot restart it. Run `norman debug norman` to see where Norman expects the wallet."
   if (reason === "no-overpay-url")
-    return "owallet has stopped, and norm does not know which Overpay to restart it for. Set OVERPAY_URL and open norm again."
+    return "owallet has stopped, and Norman does not know which Overpay to restart it for. Set OVERPAY_URL and open Norman again."
   if (reason === "wrong-overpay")
-    return "owallet has stopped, and its port is now taken by something else. Quit norm and open it again: norm then picks a free port."
-  return "owallet has stopped and did not come back when norm restarted it. Run `norm debug norm` to check its setup."
+    return "owallet has stopped, and its port is now taken by something else. Quit Norman and open it again: Norman then picks a free port."
+  return "owallet has stopped and did not come back when Norman restarted it. Run `norman debug norman` to check its setup."
 }
 
 export interface Deps {

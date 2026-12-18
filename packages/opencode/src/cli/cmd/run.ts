@@ -152,7 +152,7 @@ function printQuestion(request: QuestionRequest, reply?: string[][]) {
 
 export const RunCommand = effectCmd({
   command: "run [message..]",
-  describe: "run norm with a message",
+  describe: "run Norman with a message",
   // --attach connects to a remote server (no local instance needed); the
   // default path runs an in-process server and needs the project instance.
   instance: (args) => !args.attach,
@@ -216,7 +216,7 @@ export const RunCommand = effectCmd({
       })
       .option("attach", {
         type: "string",
-        describe: "attach to a running norm server (e.g., http://localhost:4096)",
+        describe: "attach to a running Norman server (e.g., http://localhost:4096)",
       })
       .option("password", {
         alias: ["p"],
@@ -772,7 +772,7 @@ export const RunCommand = effectCmd({
               UI.println(
                 UI.Style.TEXT_DIM +
                   `Not waiting for ${tasks.length} background ${tasks.length === 1 ? "command" : "commands"} started without a timeout; ${
-                    args.attach ? "still running on the server" : "stopped as norm exits"
+                    args.attach ? "still running on the server" : "stopped as Norman exits"
                   }`,
                 UI.Style.TEXT_NORMAL,
               )
@@ -907,15 +907,15 @@ export const RunCommand = effectCmd({
                 UI.println(
                   UI.Style.TEXT_INFO_BOLD + "?",
                   UI.Style.TEXT_NORMAL +
-                    `waiting for an answer: norm run --attach ${args.attach} -s ${sessionID} --answer <label> (one per question)`,
+                    `waiting for an answer: norman run --attach ${args.attach} -s ${sessionID} --answer <label> (one per question)`,
                 )
                 break
               }
               UI.println(
                 UI.Style.TEXT_INFO_BOLD + "?",
                 UI.Style.TEXT_NORMAL +
-                  `dismissed — a question only stays pending on a \`norm serve\` you --attach to. ` +
-                  `Reply as a message: norm run -s ${sessionID} "<answer>"`,
+                  `dismissed — a question only stays pending on a \`norman serve\` you --attach to. ` +
+                  `Reply as a message: norman run -s ${sessionID} "<answer>"`,
               )
               await client.question.reject({ requestID: request.id })
               continue
@@ -975,7 +975,7 @@ export const RunCommand = effectCmd({
               : undefined
           if (answering && message.trim().length === 0 && !args.command && !pending) {
             UI.error(
-              "No question is pending on this session. Questions stay pending only on a `norm serve` you --attach to; " +
+              "No question is pending on this session. Questions stay pending only on a `norman serve` you --attach to; " +
                 "otherwise reply with a message.",
             )
             process.exit(1)
@@ -1153,7 +1153,7 @@ type MiniCommandInput = {
 export async function runMini(input: MiniCommandInput) {
   if (!RunCommand.handler) throw new Error("Mini command handler is unavailable")
   await RunCommand.handler({
-    $0: "norm",
+    $0: "norman",
     _: ["mini"],
     message: input.prompt ? [input.prompt] : [],
     command: undefined,

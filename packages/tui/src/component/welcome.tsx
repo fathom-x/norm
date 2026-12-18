@@ -23,7 +23,7 @@ export function Welcome() {
         </box>
         <box paddingTop={1}>
           <text fg={theme.text}>
-            <b>Norm Code</b>
+            <b>Norman Code</b>
             <span style={{ fg: theme.textMuted }}> {version}</span>
           </text>
           <text fg={theme.textMuted}>Pay-as-you-go coding agent</text>

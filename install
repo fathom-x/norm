@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# norm installer — downloads the right binary from fathom-x/norm GitHub
+# Norman installer — downloads the right binary from fathom-x/norm GitHub
 # releases and puts it on your PATH.
 #
 # Install:
@@ -9,7 +9,9 @@
 # only raise the GitHub API rate limit.
 set -euo pipefail
 
-APP=norm
+APP=norman
+# Before the rename (issue 97) the binary was `norm` in ~/.norm/bin.
+LEGACY_APP=norm
 REPO=fathom-x/norm
 
 MUTED='\033[0;2m'
@@ -18,7 +20,7 @@ NC='\033[0m' # No Color
 
 usage() {
     cat <<EOF
-norm installer
+Norman installer
 
 Usage: install [options]
 
@@ -32,17 +34,17 @@ Environment:
     GITHUB_TOKEN / GH_TOKEN Optional token for API + asset downloads; only
                             needed to raise the GitHub API rate limit
     VERSION                 Same as --version
-    NORM_HOME               Install everything under this directory instead of
-                            ~/.norm/bin (implies --no-modify-path). Export the
-                            same value when running norm and it keeps all of
+    NORMAN_HOME             Install everything under this directory instead of
+                            ~/.norman/bin (implies --no-modify-path). Export the
+                            same value when running norman and it keeps all of
                             its state — including the owallet wallet database —
                             there too: a throwaway, fresh install.
 
 Examples:
     curl -fsSL https://raw.githubusercontent.com/fathom-x/norm/main/install | bash
     curl -fsSL https://raw.githubusercontent.com/fathom-x/norm/main/install | bash -s -- --version 0.1.0
-    ./install --binary /path/to/norm
-    NORM_HOME=/tmp/example ./install     # throwaway sandbox install
+    ./install --binary /path/to/norman
+    NORMAN_HOME=/tmp/example ./install     # throwaway sandbox install
 EOF
 }
 
@@ -86,17 +88,21 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# NORM_HOME collapses norm's whole footprint into one directory (see
+# The variable was NORM_HOME before the rename; it still works.
+NORMAN_HOME=${NORMAN_HOME:-${NORM_HOME:-}}
+
+# NORMAN_HOME collapses Norman's whole footprint into one directory (see
 # packages/opencode/src/norm/norm.ts). Honour it here too, so
-#   NORM_HOME=/tmp/example curl -fsSL .../install | bash
+#   NORMAN_HOME=/tmp/example curl -fsSL .../install | bash
 # is a complete throwaway install: binaries in the sandbox, no shell rc edit,
-# nothing written to ~/.norm, ~/.owallet or the XDG dirs.
-if [ -n "${NORM_HOME:-}" ]; then
-    INSTALL_DIR=$NORM_HOME/bin
+# nothing written to ~/.norman, ~/.owallet or the XDG dirs.
+if [ -n "${NORMAN_HOME:-}" ]; then
+    INSTALL_DIR=$NORMAN_HOME/bin
     no_modify_path=true
 else
-    INSTALL_DIR=$HOME/.norm/bin
+    INSTALL_DIR=$HOME/.norman/bin
 fi
+LEGACY_DIR=$HOME/.$LEGACY_APP/bin
 mkdir -p "$INSTALL_DIR"
 
 print_message() {
@@ -180,6 +186,7 @@ else
     [ "$is_musl" = "true" ] && target="$target-musl"
 
     filename="$APP-$target$archive_ext"
+    archive_bin="$APP"
 
     if [ "$os" = "linux" ]; then
         command -v tar >/dev/null 2>&1 || { echo -e "${RED}Error: 'tar' is required but not installed.${NC}"; exit 1; }
@@ -191,7 +198,7 @@ else
     if [ -z "$requested_version" ]; then
         # `releases/latest` is unusable here: owallet-v* releases share this
         # repo, and whichever release published most recently wins "latest".
-        # List releases (newest first) and take the newest bare v* norm tag.
+        # List releases (newest first) and take the newest bare v* Norman tag.
         releases=$(api "https://api.github.com/repos/$REPO/releases?per_page=100") || {
             echo -e "${RED}Failed to fetch releases from $REPO${NC}"
             [ -z "$token" ] && echo -e "${MUTED}If you are being rate limited by the GitHub API, set GITHUB_TOKEN.${NC}"
@@ -199,7 +206,7 @@ else
         }
         latest_tag=$(echo "$releases" | tr ',' '\n' | sed -n 's/.*"tag_name": *"\(v[0-9][^"]*\)".*/\1/p' | head -1)
         if [ -z "$latest_tag" ]; then
-            echo -e "${RED}No norm release found in $REPO${NC}"
+            echo -e "${RED}No Norman release found in $REPO${NC}"
             exit 1
         fi
         release_json=$(api "https://api.github.com/repos/$REPO/releases/tags/$latest_tag") || {
@@ -220,10 +227,20 @@ else
         exit 1
     fi
 
+    # Releases from before the rename carry `norm-<target>` archives holding a
+    # `norm` binary (e.g. `--version 0.1.0`).
+    if ! echo "$release_json" | grep -q "\"name\": *\"$filename\""; then
+        legacy_filename="$LEGACY_APP-$target$archive_ext"
+        if echo "$release_json" | grep -q "\"name\": *\"$legacy_filename\""; then
+            filename="$legacy_filename"
+            archive_bin="$LEGACY_APP"
+        fi
+    fi
+
     # Asset id for this platform's archive (needed for authenticated download).
     asset_id=$(echo "$release_json" | tr ',' '\n' | grep -B 100 "\"name\": *\"$filename\"" | sed -n 's/.*"id": *\([0-9][0-9]*\).*/\1/p' | tail -1)
 
-    tmp_dir="${TMPDIR:-/tmp}/norm_install_$$"
+    tmp_dir="${TMPDIR:-/tmp}/norman_install_$$"
     mkdir -p "$tmp_dir"
     trap 'rm -rf "$tmp_dir"' EXIT
 
@@ -231,13 +248,13 @@ else
     # Only skips the norm binary itself: the owallet step below must still
     # run — e.g. a first-run "bundled" choice recorded after norm was already
     # current means owallet gets fetched on a re-run that updates nothing else.
-    # Probe the binary in INSTALL_DIR when there is one — under NORM_HOME the
+    # Probe the binary in INSTALL_DIR when there is one — under NORMAN_HOME the
     # copy on PATH belongs to the real install and says nothing about the
     # sandbox, which must be populated regardless of its version.
     norm_probe=""
     if [ -x "$INSTALL_DIR/$APP" ]; then
         norm_probe="$INSTALL_DIR/$APP"
-    elif [ -z "${NORM_HOME:-}" ] && command -v "$APP" >/dev/null 2>&1; then
+    elif [ -z "${NORMAN_HOME:-}" ] && command -v "$APP" >/dev/null 2>&1; then
         norm_probe=$(command -v "$APP")
     fi
 
@@ -272,8 +289,26 @@ else
             unzip -q "$tmp_dir/$filename" -d "$tmp_dir"
         fi
 
-        mv "$tmp_dir/$APP" "$INSTALL_DIR/"
+        mv "$tmp_dir/$archive_bin" "$INSTALL_DIR/$APP"
         chmod 755 "${INSTALL_DIR}/$APP"
+    fi
+
+    # --- upgrading from norm -------------------------------------------------
+    # An install from before the rename lives in ~/.norm/bin. Move its owallet
+    # here (so it is not downloaded again) and leave `norm` there as a link to
+    # norman, so the old command and the old PATH entry keep working.
+    if [ -z "${NORMAN_HOME:-}" ] && [ -d "$LEGACY_DIR" ]; then
+        for f in "$LEGACY_DIR"/owallet "$LEGACY_DIR"/owallet.exe; do
+            if [ -f "$f" ] && [ ! -L "$f" ] && [ ! -e "$INSTALL_DIR/$(basename "$f")" ]; then
+                mv "$f" "$INSTALL_DIR/"
+            fi
+        done
+        if [ -e "$LEGACY_DIR/$LEGACY_APP" ] || [ -L "$LEGACY_DIR/$LEGACY_APP" ]; then
+            rm -f "$LEGACY_DIR/$LEGACY_APP"
+            ln -s "$INSTALL_DIR/$APP" "$LEGACY_DIR/$LEGACY_APP" 2>/dev/null \
+                || cp "$INSTALL_DIR/$APP" "$LEGACY_DIR/$LEGACY_APP"
+            print_message info "${MUTED}Upgraded from norm: ${NC}$LEGACY_APP${MUTED} now runs ${NC}$APP"
+        fi
     fi
 
     # --- owallet (best-effort) ---------------------------------------------
@@ -282,15 +317,16 @@ else
     # Any failure here is a warning, not an install failure.
     install_owallet() {
         # A sandbox is self-contained: an owallet elsewhere on PATH is the real
-        # install and must not stand in for the one that belongs in NORM_HOME.
-        if [ -z "${NORM_HOME:-}" ] && command -v owallet >/dev/null 2>&1; then
+        # install and must not stand in for the one that belongs in NORMAN_HOME.
+        if [ -z "${NORMAN_HOME:-}" ] && command -v owallet >/dev/null 2>&1; then
             case "$(command -v owallet)" in
                 "$INSTALL_DIR"/*) ;; # ours — refresh below
                 *)
-                    # norm's first-run prompt records which owallet to use; a
+                    # Norman's first-run prompt records which owallet to use; a
                     # "bundled" choice means install ours even though another
                     # owallet exists on PATH.
-                    choice_file="${XDG_DATA_HOME:-$HOME/.local/share}/norm/owallet-binary.json"
+                    choice_file="${XDG_DATA_HOME:-$HOME/.local/share}/norman/owallet-binary.json"
+                    [ -f "$choice_file" ] || choice_file="${XDG_DATA_HOME:-$HOME/.local/share}/$LEGACY_APP/owallet-binary.json"
                     if ! grep -q '"bundled"' "$choice_file" 2>/dev/null; then
                         print_message info "${MUTED}owallet already installed elsewhere; leaving it alone${NC}"
                         return 0
@@ -368,7 +404,7 @@ add_to_path() {
     if grep -Fxq "$command" "$config_file" 2>/dev/null; then
         print_message info "${MUTED}PATH entry already present in ${NC}$config_file"
     elif [[ -w $config_file ]]; then
-        echo -e "\n# norm" >> "$config_file"
+        echo -e "\n# norman" >> "$config_file"
         echo "$command" >> "$config_file"
         print_message info "${MUTED}Added ${NC}$APP ${MUTED}to \$PATH in ${NC}$config_file"
     else
@@ -419,12 +455,12 @@ if [[ "$no_modify_path" != "true" ]]; then
     fi
 fi
 
-if [ -n "${NORM_HOME:-}" ]; then
-    print_message info "\n${MUTED}Sandbox install — nothing outside ${NC}$NORM_HOME${MUTED} was touched.${NC}"
+if [ -n "${NORMAN_HOME:-}" ]; then
+    print_message info "\n${MUTED}Sandbox install — nothing outside ${NC}$NORMAN_HOME${MUTED} was touched.${NC}"
     print_message info "${MUTED}Run it with:${NC}"
-    print_message info "  export NORM_HOME=$NORM_HOME"
+    print_message info "  export NORMAN_HOME=$NORMAN_HOME"
     print_message info "  $INSTALL_DIR/$APP"
-    print_message info "${MUTED}Throw it away with: ${NC}rm -rf $NORM_HOME"
+    print_message info "${MUTED}Throw it away with: ${NC}rm -rf $NORMAN_HOME"
 fi
 
 if [ -n "${GITHUB_ACTIONS-}" ] && [ "${GITHUB_ACTIONS}" == "true" ]; then
@@ -450,8 +486,8 @@ cat <<'MASCOT'
 MASCOT
 printf "${NC}"
 echo ""
-echo -e "${MUTED}norm comes preconfigured for the Overpay marketplace via owallet. To start:${NC}"
+echo -e "${MUTED}Norman comes preconfigured for the Overpay marketplace via owallet. To start:${NC}"
 echo -e ""
 echo -e "cd <project>  ${MUTED}# Open directory${NC}"
-echo -e "norm          ${MUTED}# Run command${NC}"
+echo -e "norman        ${MUTED}# Run command${NC}"
 echo -e ""

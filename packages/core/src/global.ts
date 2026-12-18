@@ -1,3 +1,4 @@
+import "./norm-env"
 import path from "path"
 import fs from "fs/promises"
 import { xdgData, xdgCache, xdgConfig, xdgState } from "xdg-basedir"
@@ -6,13 +7,15 @@ import { Context, Effect, Layer } from "effect"
 import { Flock } from "./util/flock"
 import { Flag } from "./flag/flag"
 import { makeGlobalNode } from "./effect/app-node"
+import { NormMigrate } from "./norm-migrate"
 
-// norm fork: own app identity so norm's XDG dirs (config, data incl.
+// Norman fork: own app identity so Norman's XDG dirs (config, data incl.
 // auth.json, cache, state) never collide with a stock opencode install
-// on the same machine.
-const app = "norm"
+// on the same machine. They were `norm` before the rename (issue 97);
+// `NormMigrate.global` below moves them over once.
+const app = NormMigrate.APP
 
-// `NORM_HOME=/tmp/example` collapses norm's whole per-user footprint into one
+// `NORMAN_HOME=/tmp/example` collapses norm's whole per-user footprint into one
 // directory: the four XDG dirs below, plus — in `src/norm/norm.ts` — the
 // owallet wallet database, owallet's state and config dirs, the bundled
 // binaries, and the port the auto-started `owallet serve` listens on. Nothing
@@ -22,13 +25,28 @@ const app = "norm"
 // config are still read from where they are.
 // Read once at import (these paths are module constants); export it in the
 // shell before launching norm.
-const sandbox = process.env["NORM_HOME"]?.trim()
+const sandbox = process.env["NORMAN_HOME"]?.trim()
 const root = sandbox ? path.resolve(sandbox) : undefined
 const data = root ? path.join(root, "data") : path.join(xdgData!, app)
 const cache = root ? path.join(root, "cache") : path.join(xdgCache!, app)
 const config = root ? path.join(root, "config") : path.join(xdgConfig!, app)
 const state = root ? path.join(root, "state") : path.join(xdgState!, app)
 const tmp = root ? path.join(root, "tmp") : path.join(os.tmpdir(), app)
+
+// Upgrading from norm: move its folders to Norman's before anything reads them
+// (never inside a NORMAN_HOME sandbox, whose layout didn't change).
+const upgradedFromNorm = NormMigrate.global({
+  pairs: root
+    ? []
+    : [
+        [path.join(xdgData!, NormMigrate.LEGACY_APP), data],
+        [path.join(xdgCache!, NormMigrate.LEGACY_APP), cache],
+        [path.join(xdgConfig!, NormMigrate.LEGACY_APP), config],
+        [path.join(xdgState!, NormMigrate.LEGACY_APP), state],
+      ],
+  dataDir: data,
+  configDir: config,
+})
 
 const paths = {
   get home() {
@@ -42,6 +60,8 @@ const paths = {
   config,
   state,
   tmp,
+  /** Whether this person upgraded from norm (see `NormMigrate`). */
+  upgradedFromNorm,
 }
 
 export const Path = paths

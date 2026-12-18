@@ -25,7 +25,7 @@ Only use minute 0 or 30 when the user names that exact time and clearly means it
 
 ## Session-only
 
-Jobs live only in this norm session — nothing is written to disk, and the job is gone when norm exits.
+Jobs live only in this Norman session — nothing is written to disk, and the job is gone when Norman exits.
 
 ## Not for live watching
 

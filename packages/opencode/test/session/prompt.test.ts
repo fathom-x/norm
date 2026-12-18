@@ -312,7 +312,7 @@ const writeText = Effect.fn("test.writeText")(function* (file: string, text: str
 
 const writeConfig = Effect.fn("test.writeConfig")(function* (dir: string, config: Partial<ConfigV1.Info>) {
   yield* writeText(
-    path.join(dir, "opencode.json"),
+    path.join(dir, "norman.json"),
     JSON.stringify({ $schema: "https://opencode.ai/config.json", ...config }),
   )
 })
@@ -2502,8 +2502,8 @@ it.instance(
   () =>
     Effect.gen(function* () {
       // The preload turns the norm layer off, and /loop with it.
-      process.env.NORM_DISABLE_WAKE = "0"
-      yield* Effect.addFinalizer(() => Effect.sync(() => delete process.env.NORM_DISABLE_WAKE))
+      process.env.NORMAN_DISABLE_WAKE = "0"
+      yield* Effect.addFinalizer(() => Effect.sync(() => delete process.env.NORMAN_DISABLE_WAKE))
       const { llm } = yield* useServerConfig(providerCfg)
       const prompt = yield* SessionPrompt.Service
       const sessions = yield* Session.Service

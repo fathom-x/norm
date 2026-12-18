@@ -9,7 +9,7 @@
 // It fakes owallet only: norm's own code (bootstrap, headers, cost display,
 // budgets, sidebar) runs for real. owallet's behaviour is not under test.
 //
-// CLI (via scripts/fake-owallet): prepares a NORM_HOME sandbox and serves on
+// CLI (via scripts/fake-owallet): prepares a NORMAN_HOME sandbox and serves on
 // its owallet port. Scripting and inspection:
 //   POST /_fake/replies   [{ text?, tool?: {name, args}, charged_cents?,
 //                           wallet_spent_cents?, error?: {status?, code, message} }]
@@ -320,7 +320,7 @@ async function mcp(req: Request) {
 }
 
 /**
- * Make a NORM_HOME sandbox use the fake: the fake key in its auth store and a
+ * Make a NORMAN_HOME sandbox use the fake: the fake key in its auth store and a
  * placeholder wallet DB, so norm neither mints a key nor offers wallet setup
  * (which would run the real owallet). Refuses to replace a real key.
  */
@@ -332,7 +332,7 @@ export async function prepareSandbox(root: string, key = FAKE_KEY) {
     .catch(() => ({}))
   const existing = store.overpay?.key
   if (typeof existing === "string" && existing !== key)
-    throw new Error(`${auth} already holds a different overpay key — use a fresh NORM_HOME for the fake owallet`)
+    throw new Error(`${auth} already holds a different overpay key — use a fresh NORMAN_HOME for the fake owallet`)
   store.overpay = { type: "api", key }
   await fs.mkdir(path.dirname(auth), { recursive: true })
   await fs.writeFile(auth, JSON.stringify(store, null, 2), { mode: 0o600 })
@@ -345,9 +345,9 @@ export async function prepareSandbox(root: string, key = FAKE_KEY) {
 }
 
 if (import.meta.main) {
-  const root = process.env.NORM_HOME?.trim()
+  const root = process.env.NORMAN_HOME?.trim()
   if (!root) {
-    console.error("fake-owallet: set NORM_HOME (an absolute sandbox path) — it never runs against your real norm state")
+    console.error("fake-owallet: set NORMAN_HOME (an absolute sandbox path) — it never runs against your real norm state")
     process.exit(1)
   }
   const { Norm } = await import("@/norm/norm")

@@ -102,9 +102,9 @@ export function make(input: {
     if (params.clientCapabilities?._meta?.["terminal-auth"] === true) {
       authMethod._meta = {
         "terminal-auth": {
-          command: "norm",
+          command: "norman",
           args: ["auth", "login"],
-          label: "norm Login",
+          label: "Norman Login",
         },
       }
     }

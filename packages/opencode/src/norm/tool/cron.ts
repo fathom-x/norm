@@ -17,7 +17,7 @@ export const CreateParameters = Schema.Struct({
   }),
   durable: Schema.optional(Schema.Boolean).annotate({
     description:
-      "Has no effect — durable persistence is not available. All jobs are session-only (in-memory, gone when this norm session ends).",
+      "Has no effect — durable persistence is not available. All jobs are session-only (in-memory, gone when this Norman session ends).",
   }),
 })
 
@@ -54,8 +54,8 @@ export const CronCreateTool = Tool.define<typeof CreateParameters, JobMetadata, 
           return {
             title: `${recurring ? "Every" : "Once"} ${job.cron}`,
             output: recurring
-              ? `Scheduled recurring job ${job.id} (${job.cron}). Next run: ${when(job.next)}. It fires while the session is idle, is gone when norm exits, and auto-expires after 7 days. Use CronDelete to cancel it sooner.`
-              : `Scheduled one-shot job ${job.id} (${job.cron}). It will run once at ${when(job.next)}, while the session is idle, then delete itself. It is gone if norm exits first.`,
+              ? `Scheduled recurring job ${job.id} (${job.cron}). Next run: ${when(job.next)}. It fires while the session is idle, is gone when Norman exits, and auto-expires after 7 days. Use CronDelete to cancel it sooner.`
+              : `Scheduled one-shot job ${job.id} (${job.cron}). It will run once at ${when(job.next)}, while the session is idle, then delete itself. It is gone if Norman exits first.`,
             metadata: { id: job.id, next: job.next },
           }
         }).pipe(Effect.orDie),

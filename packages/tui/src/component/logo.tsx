@@ -6,7 +6,7 @@ export function Logo() {
   const { theme } = useTheme()
   return (
     <text fg={theme.text} attributes={TextAttributes.BOLD} selectable={false}>
-      Norm
+      Norman
     </text>
   )
 }

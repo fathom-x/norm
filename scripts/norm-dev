@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run norm from this checkout's source, in the *current* directory (unlike
+# Run Norman from this checkout's source, in the *current* directory (unlike
 # `bun dev`, which cds into packages/opencode first — so `session list`,
 # `budget` and `run` would all see the wrong project). For agents testing
 # their changes; see .claude/skills/norm-test/SKILL.md.

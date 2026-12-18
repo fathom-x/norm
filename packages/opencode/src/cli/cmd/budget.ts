@@ -10,7 +10,7 @@ import { SessionID } from "../../session/schema"
 // set the same limits the TUI does. Storage and accounting are NormBudget's.
 export const BudgetCommand = effectCmd({
   command: "budget [sessionID]",
-  describe: "show or set norm's spending limits for a conversation (JSON)",
+  describe: "show or set Norman's spending limits for a conversation (JSON)",
   builder: (yargs) =>
     yargs
       .positional("sessionID", {

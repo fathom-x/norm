@@ -1,8 +1,8 @@
-# norm's own release pipeline: bare v* tags build the `norm` CLI for every
+# Norman's own release pipeline: bare v* tags build the `norman` CLI for every
 # supported platform and attach the archives to a GitHub release. owallet
 # binaries have their own owallet-v* pipeline (owallet-release.yml); the
 # remaining workflows in this directory are inherited from upstream opencode.
-name: norm-release
+name: norman-release
 
 on:
   push:
@@ -18,7 +18,7 @@ on:
         description: "Version to release (e.g. 0.1.0 — tag becomes v0.1.0)"
         required: true
 
-concurrency: norm-release-${{ github.ref }}-${{ inputs.version || '' }}
+concurrency: norman-release-${{ github.ref }}-${{ inputs.version || '' }}
 
 permissions:
   contents: write
@@ -54,7 +54,7 @@ jobs:
             gh release create "v${VERSION}" \
               --repo "${GITHUB_REPOSITORY}" \
               --target "${GITHUB_SHA}" \
-              --title "norm v${VERSION}" \
+              --title "Norman v${VERSION}" \
               --generate-notes
 
       - name: Build and upload binaries
@@ -67,9 +67,9 @@ jobs:
           # Pre-release: only the targets the team actually runs (the
           # installer's darwin-arm64 and glibc linux-x64 assets). Drop
           # this line to build the full matrix again.
-          NORM_BUILD_TARGETS: "linux-x64,darwin-arm64"
-          # Whether users can point norm at another Overpay with OVERPAY_URL.
+          NORMAN_BUILD_TARGETS: "linux-x64,darwin-arm64"
+          # Whether users can point Norman at another Overpay with OVERPAY_URL.
           # "off" pins every binary to overpay.com. One value for all
           # targets for now (script/build.ts, overpayUrlEnabled).
-          NORM_OVERPAY_URL: "on"
+          NORMAN_OVERPAY_URL: "on"
         run: ./packages/opencode/script/build.ts

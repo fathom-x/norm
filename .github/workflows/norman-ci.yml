@@ -1,8 +1,8 @@
-# Fork-owned CI for the opencode half of norm (owallet/** has its own
+# Fork-owned CI for the opencode half of Norman (owallet/** has its own
 # owallet-ci.yml). Deliberately small: typecheck is fast and catches most
 # sync/merge breakage; the full bun test suite is run manually or can be
 # promoted here later once its known flakes are triaged.
-name: norm-ci
+name: norman-ci
 
 on:
   push:
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: norm-ci-${{ github.event.pull_request.number || github.ref }}
+  group: norman-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:

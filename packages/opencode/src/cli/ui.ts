@@ -41,7 +41,7 @@ export function empty() {
 
 // norm: the banner is the name and version on one line (no ASCII art).
 export function logo(pad?: string) {
-  const text = `Norm ${InstallationVersion}`
+  const text = `Norman ${InstallationVersion}`
   if (!process.stdout.isTTY && !process.stderr.isTTY) return (pad ?? "") + text
   return `${pad ?? ""}\x1b[1mNorm\x1b[0m \x1b[90m${InstallationVersion}\x1b[0m`
 }

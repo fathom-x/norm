@@ -17,9 +17,9 @@ import type { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 // endpoint) and the `owallet` MCP server wired in by default, and on startup
 // it will bring up `owallet serve` and mint a provider key when it can do so
 // non-interactively. Everything here is a *default*: any user or project
-// config merges over it, and NORM_DISABLE=1 turns the whole layer off.
+// config merges over it, and NORMAN_DISABLE=1 turns the whole layer off.
 //
-// NORM_HOME=/tmp/example relocates everything norm owns — state, wallet DB,
+// NORMAN_HOME=/tmp/example relocates everything norm owns — state, wallet DB,
 // binaries, serve port — under one throwaway directory (see `normHome`).
 
 export const PROVIDER_ID = "overpay"
@@ -54,21 +54,21 @@ export function mcpSpentCents(result: unknown): number | undefined {
   return cents
 }
 
-/** `NORM_DISABLE=1` (or "true") switches off config defaults and bootstrap. */
+/** `NORMAN_DISABLE=1` (or "true") switches off config defaults and bootstrap. */
 export function disabled() {
-  const flag = process.env.NORM_DISABLE
+  const flag = process.env.NORMAN_DISABLE
   return flag === "1" || flag === "true"
 }
 
 /**
  * The Overpay norm talks to (`OVERPAY_URL`, default overpay.com), or
- * undefined for a legacy `NORM_OWALLET_ENV=staging` with no URL. See
+ * undefined for a legacy `NORMAN_OWALLET_ENV=staging` with no URL. See
  * `@opencode-ai/core/norm-owallet-url`, shared with the TUI.
  */
 export const overpayUrl = NormOwalletUrl.overpayUrl
 
 /**
- * `NORM_HOME=/tmp/example` — the sandbox root. Everything norm owns moves
+ * `NORMAN_HOME=/tmp/example` — the sandbox root. Everything norm owns moves
  * under it: the XDG dirs (see `@opencode-ai/core/global`), the owallet wallet
  * database and its state/config dirs, the bundled binaries, and the port the
  * auto-started `owallet serve` listens on. It exists so a fresh install can be
@@ -90,15 +90,15 @@ let sandboxOverrideWarned = false
 /**
  * Point owallet's own env vars at the sandbox, so every owallet norm runs —
  * the auto-started `serve`, first-run `init`/`generate`, `authorize`,
- * `provider-key create` — reads and writes inside `NORM_HOME`.
+ * `provider-key create` — reads and writes inside `NORMAN_HOME`.
  *
  * The sandbox is ABSOLUTE: an `OWALLET_HOME`/`OWALLET_DB_PATH`/
  * `OWALLET_CONFIG_DIR` pointing outside the root is overridden (an inside
  * path is kept — it is already sandbox-consistent). Earlier setdefault
  * semantics let a leftover export from previous experiments silently point
  * a "sandboxed" norm at the real wallet — observed in the field with a
- * stale `NORM_OWALLET_URL`, which `owalletUrl` now likewise ignores under
- * a sandbox. Refused overrides are named once on stderr; unset NORM_HOME
+ * stale `NORMAN_OWALLET_URL`, which `owalletUrl` now likewise ignores under
+ * a sandbox. Refused overrides are named once on stderr; unset NORMAN_HOME
  * to use them. No-op without a sandbox; called from every entry point that
  * may spawn owallet.
  */
@@ -127,18 +127,18 @@ export function applySandboxEnv(): void {
     if (current) refused.push(`${key}=${current}`)
     process.env[key] = value
   }
-  if (process.env.NORM_OWALLET_URL) refused.push(`NORM_OWALLET_URL=${process.env.NORM_OWALLET_URL}`)
+  if (process.env.NORMAN_OWALLET_URL) refused.push(`NORMAN_OWALLET_URL=${process.env.NORMAN_OWALLET_URL}`)
   if (refused.length && !sandboxOverrideWarned) {
     sandboxOverrideWarned = true
     process.stderr.write(
-      `[norm] NORM_HOME sandbox ignores ${refused.join(", ")} — the sandbox is fully self-contained; unset NORM_HOME to use them.\n`,
+      `[norman] NORMAN_HOME sandbox ignores ${refused.join(", ")} — the sandbox is fully self-contained; unset NORMAN_HOME to use them.\n`,
     )
   }
 }
 
 /**
- * Base URL of the owallet serve: the `NORM_HOME` sandbox's own port, else
- * `NORM_OWALLET_URL`, else the port for the Overpay host (8765 for
+ * Base URL of the owallet serve: the `NORMAN_HOME` sandbox's own port, else
+ * `NORMAN_OWALLET_URL`, else the port for the Overpay host (8765 for
  * overpay.com, a per-host port otherwise). See `NormOwalletUrl.owalletUrl`.
  */
 export const owalletUrl = NormOwalletUrl.owalletUrl
@@ -195,7 +195,7 @@ export function repointDefaults(config: { provider?: Record<string, any>; mcp?: 
  * another provider back. Without it the picker also lists every provider
  * opencode knows about — notably OpenCode Zen, which is free and needs no
  * login, so it shows up for every user and routes around the marketplace
- * entirely. `NORM_DISABLE=1` turns the whole norm layer off, and this with it.
+ * entirely. `NORMAN_DISABLE=1` turns the whole norm layer off, and this with it.
  */
 export function enforceProviders(config: ConfigV1.Info): void {
   config.enabled_providers = [PROVIDER_ID]
@@ -293,7 +293,7 @@ export function harnessNote(errorText: string): string {
   const reason = compactOwalletError(errorText.trim()).slice(OWALLET_ERROR_MARKER.length).trim()
   return [
     "<system-reminder>",
-    "The previous request in this conversation never got a reply from you: norm's wallet (owallet) refused or failed it before or while it reached a model. The user saw this message from the harness — neither you nor the user wrote it:",
+    "The previous request in this conversation never got a reply from you: Norman's wallet (owallet) refused or failed it before or while it reached a model. The user saw this message from the harness — neither you nor the user wrote it:",
     reason,
     "</system-reminder>",
   ].join("\n")
@@ -311,11 +311,17 @@ function owalletBinaryName() {
   return process.platform === "win32" ? "owallet.exe" : "owallet"
 }
 
-/** The owallet the norm installer manages, alongside the norm binary itself. */
+/**
+ * The owallet the installer manages, alongside the norman binary itself: in
+ * ~/.norman/bin, or ~/.norm/bin for an install from before the rename that
+ * the installer has not moved yet (issue 97).
+ */
 export function bundledOwalletPath() {
   const root = normHome()
   if (root) return path.join(root, "bin", owalletBinaryName())
-  return path.join(homeDir(), ".norm", "bin", owalletBinaryName())
+  const current = path.join(homeDir(), ".norman", "bin", owalletBinaryName())
+  const legacy = path.join(homeDir(), ".norm", "bin", owalletBinaryName())
+  return !existsSync(current) && existsSync(legacy) ? legacy : current
 }
 
 /** First owallet on PATH that is NOT the bundled one — a pre-existing install. */
@@ -360,7 +366,7 @@ export function resolveOwalletBinary(choice?: OwalletChoice): string | undefined
   const system = systemOwalletPath()
   // A sandbox is deterministic and prompt-free: its own binary if one was
   // installed there, otherwise whatever is on PATH — which is the point of
-  // pointing NORM_HOME at an empty directory (fresh state, existing binary).
+  // pointing NORMAN_HOME at an empty directory (fresh state, existing binary).
   if (normHome()) return bundled ?? system
   if (choice === "bundled") return bundled ?? system
   if (choice === "system") return system ?? bundled
@@ -388,7 +394,7 @@ export async function needsOwalletChoice(): Promise<boolean> {
  * First-run prompt: an existing owallet was found next to norm's bundled
  * one — ask which the bootstrap should use, and remember the answer. `ask`
  * is injected by the CLI layer (UI.input) so this module stays UI-free.
- * No-op outside a TTY, in a NORM_HOME sandbox, or when there is nothing to
+ * No-op outside a TTY, in a NORMAN_HOME sandbox, or when there is nothing to
  * decide. Either way the wallet database (~/.owallet) is shared — this only
  * picks the server binary norm auto-starts.
  */
@@ -408,13 +414,13 @@ export async function firstRunOwalletChoice(ask: (prompt: string) => Promise<str
       "Found an existing owallet install:",
       `  existing:  ${system}`,
       `  bundled:   ${bundledOwalletPath()}${
-        bundledInstalled ? " (version-matched to norm)" : " (not installed yet)"
+        bundledInstalled ? " (version-matched to Norman)" : " (not installed yet)"
       }`,
       `  wallet db: ${owalletDbPath()} — used either way`,
       "",
-      "Which owallet should norm run?",
+      "Which owallet should Norman run?",
       `  1) the existing install${fallback === "system" ? " (default)" : ""}`,
-      `  2) norm's bundled owallet${fallback === "bundled" ? " (default)" : ""}`,
+      `  2) Norman's bundled owallet${fallback === "bundled" ? " (default)" : ""}`,
       "",
     ].join("\n"),
   )
@@ -423,8 +429,8 @@ export async function firstRunOwalletChoice(ask: (prompt: string) => Promise<str
   await recordOwalletChoice(choice)
   if (choice === "bundled" && !bundledInstalled) {
     process.stderr.write(
-      `Recorded — re-run the norm install one-liner to fetch the bundled owallet;\n` +
-        `until then norm keeps using ${system}. Change later in ${choiceFile()}\n`,
+      `Recorded — re-run the Norman install one-liner to fetch the bundled owallet;\n` +
+        `until then Norman keeps using ${system}. Change later in ${choiceFile()}\n`,
     )
     return
   }
@@ -599,7 +605,7 @@ async function autoWalletSetup(
         }
       }
       if (attempt >= 2) {
-        process.stderr.write("Giving up — norm will offer wallet setup again on the next launch.\n")
+        process.stderr.write("Giving up — Norman will offer wallet setup again on the next launch.\n")
         return
       }
       process.stderr.write(first ? "Passwords did not match, try again.\n" : "Password cannot be empty, try again.\n")
@@ -622,7 +628,7 @@ async function autoWalletSetup(
       const detail = result.stderr.trim()
       process.stderr.write(
         `\`owallet ${step}\` exited with code ${result.code}${detail ? `:\n${detail}\n` : " — "}` +
-          `norm will retry setup on the next launch.\n`,
+          `Norman will retry setup on the next launch.\n`,
       )
       // The TUI takes the screen the moment this returns; without a pause the
       // one explanation of why Overpay is unavailable scrolls past unread.
@@ -647,18 +653,18 @@ async function autoWalletSetup(
   process.stderr.write(
     "\nWallet ready. Connecting to Overpay — this links the wallet to your\n" +
       "Overpay account. Open the link below on any device, sign in and choose\n" +
-      "Allow; norm's provider key is minted automatically afterwards.\n\n",
+      "Allow; Norman's provider key is minted automatically afterwards.\n\n",
   )
   const code = await runInteractive(bin, ["authorize"], owalletChildEnv(env))
   await recordOverpayAuthorized(code === 0)
   process.stderr.write(
     code === 0
       ? "Connected to Overpay.\n"
-      : "Overpay connect didn't complete — norm will retry on the next launch\n" +
+      : "Overpay connect didn't complete — Norman will retry on the next launch\n" +
           "(or run `owallet authorize` yourself).\n",
   )
   process.stderr.write(
-    "\nTo let norm start owallet automatically on future launches, export\n" +
+    "\nTo let Norman start owallet automatically on future launches, export\n" +
       "OWALLET_PASSWORD in your shell profile; otherwise run `owallet serve`\n" +
       "yourself before starting norm.\n",
   )
@@ -690,17 +696,17 @@ export async function firstRunWalletSetup(
   if (!process.stdin.isTTY || !process.stdout.isTTY) return
   if (!(await needsWalletSetup())) return
   const bin = (await owalletBinary())!
-  // Inside a NORM_HOME sandbox every wallet is throwaway and the binary is
+  // Inside a NORMAN_HOME sandbox every wallet is throwaway and the binary is
   // picked without prompting, so the zero-question path applies even when the
-  // binary came from PATH rather than <NORM_HOME>/bin. Without this, pointing
-  // NORM_HOME at an empty directory silently exercises the *interactive*
+  // binary came from PATH rather than <NORMAN_HOME>/bin. Without this, pointing
+  // NORMAN_HOME at an empty directory silently exercises the *interactive*
   // first-run instead of the one real users get — a sandbox that quietly
   // tests the wrong code path is worse than no sandbox.
   if (bin === bundledOwalletPath() || normHome()) return autoWalletSetup(bin, askSecret)
   process.stderr.write(
     [
       "",
-      "norm routes the overpay provider through a local owallet server, but",
+      "Norman routes the overpay provider through a local owallet server, but",
       `there is no wallet database yet (${owalletDbPath()}).`,
       "",
       "Setting one up runs `owallet init` (choose the database password that",
@@ -731,7 +737,7 @@ export async function firstRunWalletSetup(
         }
       }
       if (attempt >= 2) {
-        process.stderr.write("Giving up — norm will offer wallet setup again on the next launch.\n")
+        process.stderr.write("Giving up — Norman will offer wallet setup again on the next launch.\n")
         return
       }
       process.stderr.write(first ? "Passwords did not match, try again.\n" : "Password cannot be empty, try again.\n")
@@ -748,7 +754,7 @@ export async function firstRunWalletSetup(
     const code = await runInteractive(bin, args, owalletChildEnv(env))
     if (code !== 0) {
       process.stderr.write(
-        `\`owallet ${step}\` exited with code ${code} — norm will offer setup again on the next launch.\n`,
+        `\`owallet ${step}\` exited with code ${code} — Norman will offer setup again on the next launch.\n`,
       )
       // Same as the auto path: hold the screen so the failure is readable
       // before the TUI paints over it.
@@ -771,13 +777,13 @@ export async function firstRunWalletSetup(
   process.stderr.write(
     authCode === 0
       ? "Connected to Overpay.\n"
-      : "Overpay connect didn't complete — norm will retry on the next launch.\n",
+      : "Overpay connect didn't complete — Norman will retry on the next launch.\n",
   )
   process.stderr.write(
     "\nnorm will now start `owallet serve` and mint an overpay provider key\n" +
       "for this session. To keep that automatic across launches, export\n" +
       "OWALLET_PASSWORD in your shell profile (or run `owallet serve`\n" +
-      "yourself before starting norm).\n",
+      "yourself before starting Norman).\n",
   )
 }
 
@@ -807,7 +813,7 @@ export async function ensureServePassword(askSecret: (prompt: string) => Promise
     "\nnorm needs the wallet admin password to start (export OWALLET_PASSWORD\n" +
       "in your shell profile to skip this prompt).\n" +
       (legacyDefault
-        ? `This wallet was auto-created by an earlier norm under the default\n` +
+        ? `This wallet was auto-created by an earlier Norman under the default\n` +
           `password ("${DEFAULT_OWALLET_PASSWORD}").\n`
         : ""),
   )
@@ -831,7 +837,7 @@ export async function ensureServePassword(askSecret: (prompt: string) => Promise
   }
   process.stderr.write(
     `Wrong wallet admin password${lastError ? ` (${lastError})` : ""}.\n` +
-      "Set NORM_DISABLE=1 to run norm without the wallet.\n",
+      "Set NORMAN_DISABLE=1 to run Norman without the wallet.\n",
   )
   process.exit(1)
 }
@@ -862,7 +868,7 @@ export async function ensureOverpayConnected(): Promise<void> {
   process.stderr.write(
     code === 0
       ? "Connected to Overpay.\n"
-      : "Overpay connect didn't complete — norm will retry on the next launch.\n",
+      : "Overpay connect didn't complete — Norman will retry on the next launch.\n",
   )
 }
 
@@ -881,17 +887,17 @@ export async function ensureOverpayConnected(): Promise<void> {
  * rather than in upstream's prompt files, so syncs do not conflict.
  */
 export function renameAgent(prompt: string): string {
-  return prompt.replace(/^You are (?:OpenCode|opencode)\b/, "You are Norm")
+  return prompt.replace(/^You are (?:OpenCode|opencode)\b/, "You are Norman")
 }
 
 export function systemPrompt(): string {
   return [
-    "# Norm (Overpay marketplace)",
+    "# Norman (Overpay marketplace)",
     "",
-    "Your name is Norm. You are a coding agent, and Norm is a fork of opencode",
+    "Your name is Norman. You are a coding agent, and Norman is a fork of opencode",
     "preconfigured for the Overpay marketplace. When asked who or what you are,",
-    "say you are Norm, an opencode fork. Wherever these instructions call you",
-    "OpenCode or opencode, they mean you, Norm; do not introduce yourself by",
+    "say you are Norman, an opencode fork. Wherever these instructions call you",
+    "OpenCode or opencode, they mean you, Norman; do not introduce yourself by",
     "that name.",
     "",
     "The `overpay` provider is the user's local owallet server: every chat turn",
@@ -1093,7 +1099,7 @@ export async function probe(base: string, timeoutMs = 1500): Promise<boolean> {
 }
 
 function debug(...args: unknown[]) {
-  if (process.env.NORM_DEBUG) console.error("[norm]", ...args)
+  if (process.env.NORMAN_DEBUG) console.error("[norman]", ...args)
 }
 
 function isLoopback(base: string) {
@@ -1133,13 +1139,13 @@ function binaryVersion(bin: string): Promise<string | undefined> {
  * norm, so norm never kills it; instead it stops itself once nothing uses
  * it. Every open norm window polls `/v1/status`, which keeps it up, and the
  * provider's revive path starts it again on the next request after it
- * locked. `NORM_OWALLET_IDLE_TIMEOUT` overrides the default (`0` or `off`:
+ * locked. `NORMAN_OWALLET_IDLE_TIMEOUT` overrides the default (`0` or `off`:
  * run until stopped, as before).
  */
 export const IDLE_TIMEOUT = "30m"
 
 export function idleTimeout(): string | undefined {
-  const value = process.env.NORM_OWALLET_IDLE_TIMEOUT?.trim()
+  const value = process.env.NORMAN_OWALLET_IDLE_TIMEOUT?.trim()
   if (value === undefined || value === "") return IDLE_TIMEOUT
   if (value === "off" || /^0+[a-z]*$/i.test(value)) return undefined
   return value
@@ -1363,10 +1369,10 @@ export async function serveIdentity(
 /**
  * The next port for `url`'s host that is free or already serves it, recorded
  * for later launches. Undefined when the port is not norm's to choose
- * (sandbox, `NORM_OWALLET_URL`, overpay.com's fixed 8765) or none is found.
+ * (sandbox, `NORMAN_OWALLET_URL`, overpay.com's fixed 8765) or none is found.
  */
 async function relocate(url: string, from: string): Promise<string | undefined> {
-  if (normHome() || process.env.NORM_OWALLET_URL?.trim() || NormOwalletUrl.isDefault(url)) return
+  if (normHome() || process.env.NORMAN_OWALLET_URL?.trim() || NormOwalletUrl.isDefault(url)) return
   const host = NormOwalletUrl.hostKey(url)
   const start = Number(new URL(from).port)
   for (let step = 1; step <= 50; step++) {
@@ -1384,7 +1390,7 @@ async function relocate(url: string, from: string): Promise<string | undefined> 
 export async function startServer(base: string, options: StartOptions = {}): Promise<ServerStart> {
   const url = overpayUrl()
   if (!url) {
-    debug("NORM_OWALLET_ENV=staging needs a URL: set OVERPAY_URL (or OVERPAY_RAILS_URL_STAGING)")
+    debug("NORMAN_OWALLET_ENV=staging needs a URL: set OVERPAY_URL (or OVERPAY_RAILS_URL_STAGING)")
     return { ok: false, reason: "no-overpay-url" }
   }
   if (await probe(base)) {
@@ -1462,7 +1468,7 @@ async function mintProviderKey(bin: string): Promise<string | undefined> {
         "provider-key",
         "create",
         "--label",
-        "norm",
+        "norman",
         "--spend",
         "--budget-usd",
         String(NormBudget.DEFAULT_DAILY_BUDGET_USD),
@@ -1539,7 +1545,7 @@ async function ensureProviderKey(): Promise<void> {
   if (!bin) return
   if (!existsSync(owalletDbPath())) return
   if (!process.env.OWALLET_PASSWORD) {
-    debug("cannot mint an overpay provider key: OWALLET_PASSWORD unset — paste one via `norm auth login`")
+    debug("cannot mint an overpay provider key: OWALLET_PASSWORD unset — paste one via `norman auth login`")
     return
   }
 
@@ -1550,7 +1556,7 @@ async function ensureProviderKey(): Promise<void> {
   await fs.writeFile(keyMarkerFile(), JSON.stringify({ fingerprint: keyFingerprint(key) }) + "\n", { mode: 0o600 })
   if (existing) {
     process.stderr.write(
-      `[norm] replaced norm's chat-only Overpay key: Norm can now buy on the marketplace, ` +
+      `[norman] replaced Norman's chat-only Overpay key: Norman can now buy on the marketplace, ` +
         `capped at $${NormBudget.DEFAULT_DAILY_BUDGET_USD}/day and ` +
         `$${NormBudget.DEFAULT_CONVERSATION_BUDGET_USD} per conversation, ` +
         `$${NormBudget.DEFAULT_REQUEST_MAX_USD.toFixed(2)} per message (/budget to change).\n`,
@@ -1624,16 +1630,16 @@ export function sessionAccess(client: any): NormBudget.SessionAccess {
 /**
  * The startup bootstrap: called once per instance from the internal norm
  * plugin, before the provider registry loads. Never throws — every step
- * degrades to "leave things as they are" with a NORM_DEBUG note.
+ * degrades to "leave things as they are" with a NORMAN_DEBUG note.
  */
 export async function bootstrap(): Promise<void> {
   if (disabled()) return
   applySandboxEnv()
   const sandbox = normHome()
-  // Only under NORM_DEBUG: the bootstrap runs while the TUI owns the
+  // Only under NORMAN_DEBUG: the bootstrap runs while the TUI owns the
   // terminal, and a line written to stderr then lands on top of it.
   // `norm debug norm` reports the same paths.
-  if (sandbox) debug(`NORM_HOME=${sandbox} — wallet db ${owalletDbPath()}, owallet ${owalletUrl()}`)
+  if (sandbox) debug(`NORMAN_HOME=${sandbox} — wallet db ${owalletDbPath()}, owallet ${owalletUrl()}`)
   await applyAutoSetupPassword().catch(() => {})
   await ensureServer(owalletUrl(), { relocate: true }).catch((error) => {
     debug("owallet auto-start failed:", error)
@@ -1703,15 +1709,15 @@ async function noteSetupIncomplete(): Promise<void> {
   if (process.stdin.isTTY && process.stdout.isTTY) return
   if (await needsWalletSetup()) {
     process.stderr.write(
-      "[norm] no owallet wallet yet — run `norm` once (interactively) to set one up,\n" +
+      "[norman] no owallet wallet yet — run `norman` once (interactively) to set one up,\n" +
         "       or `owallet init` and `owallet generate` yourself.\n",
     )
     return
   }
   if ((await readOverpayAuthorized()) === false) {
     process.stderr.write(
-      "[norm] this wallet is not linked to an Overpay account yet, so the overpay\n" +
-        "       provider will reject requests — run `owallet authorize` (or launch `norm`).\n",
+      "[norman] this wallet is not linked to an Overpay account yet, so the overpay\n" +
+        "       provider will reject requests — run `owallet authorize` (or launch `norman`).\n",
     )
   }
 }

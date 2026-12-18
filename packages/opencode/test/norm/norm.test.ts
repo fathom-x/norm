@@ -13,12 +13,12 @@ let home: string
 let originalHome: string | undefined
 let originalPath: string | undefined
 let originalDisable: string | undefined
-// NORM_HOME, NORM_OWALLET_URL and owallet's own vars redirect the paths and
+// NORMAN_HOME, NORMAN_OWALLET_URL and owallet's own vars redirect the paths and
 // URL under test; a developer with any of them exported would otherwise see
 // these tests resolve into their own sandbox.
 const SANDBOX_VARS = [
-  "NORM_HOME",
-  "NORM_OWALLET_URL",
+  "NORMAN_HOME",
+  "NORMAN_OWALLET_URL",
   "OWALLET_HOME",
   "OWALLET_DB_PATH",
   "OWALLET_CONFIG_DIR",
@@ -26,7 +26,7 @@ const SANDBOX_VARS = [
   "OVERPAY_RAILS_URL",
   "OVERPAY_RAILS_URL_PROD",
   "OVERPAY_RAILS_URL_STAGING",
-  "NORM_OWALLET_ENV",
+  "NORMAN_OWALLET_ENV",
 ] as const
 let originalSandbox: Record<string, string | undefined> = {}
 
@@ -39,7 +39,7 @@ beforeEach(async () => {
   home = await fs.mkdtemp(path.join(os.tmpdir(), "norm-owallet-test-"))
   originalHome = process.env.HOME
   originalPath = process.env.PATH
-  originalDisable = process.env.NORM_DISABLE
+  originalDisable = process.env.NORMAN_DISABLE
   process.env.HOME = home
   process.env.PATH = path.join(home, "elsewhere")
   originalSandbox = Object.fromEntries(SANDBOX_VARS.map((key) => [key, process.env[key]]))
@@ -54,8 +54,8 @@ afterEach(async () => {
   else process.env.HOME = originalHome
   if (originalPath === undefined) delete process.env.PATH
   else process.env.PATH = originalPath
-  if (originalDisable === undefined) delete process.env.NORM_DISABLE
-  else process.env.NORM_DISABLE = originalDisable
+  if (originalDisable === undefined) delete process.env.NORMAN_DISABLE
+  else process.env.NORMAN_DISABLE = originalDisable
   for (const key of SANDBOX_VARS) {
     const value = originalSandbox[key]
     if (value === undefined) delete process.env[key]
@@ -97,7 +97,7 @@ test("choice roundtrips through the state file", async () => {
 })
 
 test("needsOwalletChoice once a pre-existing install appears and nothing is recorded", async () => {
-  delete process.env.NORM_DISABLE
+  delete process.env.NORMAN_DISABLE
   expect(await Norm.needsOwalletChoice()).toBe(false)
   // A bundled copy alone is not a choice — it's the only option.
   await makeBinary(bundled())
@@ -115,7 +115,7 @@ test("needsOwalletChoice once a pre-existing install appears and nothing is reco
 })
 
 test("needsWalletSetup wants a binary, no DB, and no prior decline", async () => {
-  delete process.env.NORM_DISABLE
+  delete process.env.NORMAN_DISABLE
   // No owallet binary anywhere: nothing could create the wallet.
   expect(await Norm.needsWalletSetup()).toBe(false)
   await makeBinary(bundled())
@@ -165,14 +165,14 @@ test("auto-setup marker roundtrips and drives the default password", async () =>
   }
 })
 
-test("needsWalletSetup respects NORM_DISABLE", async () => {
-  process.env.NORM_DISABLE = "1"
+test("needsWalletSetup respects NORMAN_DISABLE", async () => {
+  process.env.NORMAN_DISABLE = "1"
   await makeBinary(bundled())
   expect(await Norm.needsWalletSetup()).toBe(false)
 })
 
-test("needsOwalletChoice respects NORM_DISABLE", async () => {
-  process.env.NORM_DISABLE = "1"
+test("needsOwalletChoice respects NORMAN_DISABLE", async () => {
+  process.env.NORMAN_DISABLE = "1"
   await makeBinary(system())
   await makeBinary(bundled())
   expect(await Norm.needsOwalletChoice()).toBe(false)
@@ -183,48 +183,48 @@ test("system prompt addendum rides overpay models only", async () => {
   const overpay = { providerID: "overpay", api: { id: "default" } } as any
   const anthropic = { providerID: "anthropic", api: { id: "claude-sonnet-4" } } as any
 
-  delete process.env.NORM_DISABLE
+  delete process.env.NORMAN_DISABLE
   expect(SystemPrompt.provider(overpay).some((part) => part.includes("Overpay marketplace"))).toBe(true)
   expect(SystemPrompt.provider(anthropic).some((part) => part.includes("Overpay marketplace"))).toBe(false)
 
-  process.env.NORM_DISABLE = "1"
+  process.env.NORMAN_DISABLE = "1"
   expect(SystemPrompt.provider(overpay).some((part) => part.includes("Overpay marketplace"))).toBe(false)
 })
 
 // Claims a live session caught the prompt making falsely: that attached tools
 // are the whole marketplace, that every read carries as_of, and silence on
 // where deposit addresses live.
-test("the model is told its name is Norm, an opencode fork", async () => {
-  expect(Norm.systemPrompt()).toContain("Your name is Norm.")
-  expect(Norm.systemPrompt()).toContain("say you are Norm, an opencode fork")
+test("the model is told its name is Norman, an opencode fork", async () => {
+  expect(Norm.systemPrompt()).toContain("Your name is Norman.")
+  expect(Norm.systemPrompt()).toContain("say you are Norman, an opencode fork")
 
   // Every inherited prompt opens by naming the agent; none may still say OpenCode.
   const dir = path.join(import.meta.dir, "../../src/session/prompt")
   const names = ["anthropic", "beast", "codex", "default", "gemini", "gpt", "kimi", "meta", "trinity"]
   for (const name of names) {
     const renamed = Norm.renameAgent(await fs.readFile(path.join(dir, `${name}.txt`), "utf8"))
-    expect(renamed.startsWith("You are Norm"), name).toBe(true)
+    expect(renamed.startsWith("You are Norman"), name).toBe(true)
   }
   // Through the real builder, for an overpay model only.
   const { SystemPrompt } = await import("@/session/system")
-  const saved = process.env.NORM_DISABLE
-  delete process.env.NORM_DISABLE
+  const saved = process.env.NORMAN_DISABLE
+  delete process.env.NORMAN_DISABLE
   try {
     const overpay = SystemPrompt.provider({ providerID: Norm.PROVIDER_ID, api: { id: "gpt-5" } } as any)
-    expect(overpay[0].startsWith("You are Norm")).toBe(true)
-    expect(overpay.at(-1)).toContain("Your name is Norm.")
+    expect(overpay[0].startsWith("You are Norman")).toBe(true)
+    expect(overpay.at(-1)).toContain("Your name is Norman.")
     const other = SystemPrompt.provider({ providerID: "openai", api: { id: "gpt-5" } } as any)
     expect(other[0].startsWith("You are OpenCode")).toBe(true)
   } finally {
-    if (saved === undefined) delete process.env.NORM_DISABLE
-    else process.env.NORM_DISABLE = saved
+    if (saved === undefined) delete process.env.NORMAN_DISABLE
+    else process.env.NORMAN_DISABLE = saved
   }
   // Only the opening line changes.
   expect(Norm.renameAgent("Docs: opencode.ai\nYou are opencode")).toBe("Docs: opencode.ai\nYou are opencode")
 })
 
 test("system prompt describes the catalog, addresses and paid-call retries honestly", () => {
-  process.env.NORM_OWALLET_URL = "http://127.0.0.1:9999"
+  process.env.NORMAN_OWALLET_URL = "http://127.0.0.1:9999"
   try {
     const prompt = Norm.systemPrompt()
     expect(prompt).toContain("list_marketplace")
@@ -236,14 +236,14 @@ test("system prompt describes the catalog, addresses and paid-call retries hones
     expect(prompt).not.toContain("Lightning")
     expect(prompt).toContain("never re-buy")
   } finally {
-    delete process.env.NORM_OWALLET_URL
+    delete process.env.NORMAN_OWALLET_URL
   }
 })
 
-test("NORM_HOME moves the wallet db, the bundled binary and the serve port", async () => {
+test("NORMAN_HOME moves the wallet db, the bundled binary and the serve port", async () => {
   const sandbox = path.join(home, "sandbox")
   const outside = Norm.owalletUrl()
-  process.env.NORM_HOME = sandbox
+  process.env.NORMAN_HOME = sandbox
 
   expect(Norm.normHome()).toBe(sandbox)
   expect(Norm.owalletDbPath()).toBe(path.join(sandbox, "owallet", "owallet.db"))
@@ -251,38 +251,38 @@ test("NORM_HOME moves the wallet db, the bundled binary and the serve port", asy
 
   // Its own port: reusing the default would hand the sandbox whatever serve is
   // already running against the real wallet. Stable across launches — and a
-  // leftover NORM_OWALLET_URL is ignored inside a sandbox for the same
+  // leftover NORMAN_OWALLET_URL is ignored inside a sandbox for the same
   // reason (that is exactly how a sandboxed norm once reached the real
   // wallet's serve); it still wins outside one.
   const url = Norm.owalletUrl()
   expect(url).not.toBe(outside)
   expect(url).toBe(Norm.owalletUrl())
   expect(Number(new URL(url).port)).toBeGreaterThanOrEqual(8800)
-  process.env.NORM_OWALLET_URL = "http://127.0.0.1:9999"
+  process.env.NORMAN_OWALLET_URL = "http://127.0.0.1:9999"
   try {
     expect(Norm.owalletUrl()).toBe(url)
-    delete process.env.NORM_HOME
+    delete process.env.NORMAN_HOME
     expect(Norm.owalletUrl()).toBe("http://127.0.0.1:9999")
   } finally {
-    delete process.env.NORM_OWALLET_URL
-    process.env.NORM_HOME = sandbox
+    delete process.env.NORMAN_OWALLET_URL
+    process.env.NORMAN_HOME = sandbox
   }
 })
 
-test("NORM_HOME is a relative-safe absolute root", async () => {
-  process.env.NORM_HOME = "./relative-sandbox"
+test("NORMAN_HOME is a relative-safe absolute root", async () => {
+  process.env.NORMAN_HOME = "./relative-sandbox"
   expect(Norm.normHome()).toBe(path.resolve("./relative-sandbox"))
-  process.env.NORM_HOME = "  "
+  process.env.NORMAN_HOME = "  "
   expect(Norm.normHome()).toBeUndefined()
 })
 
 test("applySandboxEnv points owallet's own vars at the sandbox", async () => {
-  // Without NORM_HOME it leaves the environment alone.
+  // Without NORMAN_HOME it leaves the environment alone.
   Norm.applySandboxEnv()
   expect(process.env.OWALLET_DB_PATH).toBeUndefined()
 
   const sandbox = path.join(home, "sandbox")
-  process.env.NORM_HOME = sandbox
+  process.env.NORMAN_HOME = sandbox
   Norm.applySandboxEnv()
   const dir = path.join(sandbox, "owallet")
   expect(process.env.OWALLET_HOME).toBe(dir)
@@ -306,13 +306,13 @@ test("applySandboxEnv points owallet's own vars at the sandbox", async () => {
 })
 
 test("a sandbox wallet is set up independently of the real one", async () => {
-  delete process.env.NORM_DISABLE
+  delete process.env.NORMAN_DISABLE
   const real = path.join(home, ".owallet", "owallet.db")
   await fs.mkdir(path.dirname(real), { recursive: true })
   await fs.writeFile(real, "")
 
   const sandbox = path.join(home, "sandbox")
-  process.env.NORM_HOME = sandbox
+  process.env.NORMAN_HOME = sandbox
   await makeBinary(Norm.bundledOwalletPath())
   // The real DB exists, but the sandbox's does not — so first-run setup runs,
   // and it runs against the sandbox.
@@ -321,10 +321,10 @@ test("a sandbox wallet is set up independently of the real one", async () => {
 })
 
 test("a sandbox picks its owallet without prompting", async () => {
-  delete process.env.NORM_DISABLE
+  delete process.env.NORMAN_DISABLE
   await makeBinary(system())
   const sandbox = path.join(home, "sandbox")
-  process.env.NORM_HOME = sandbox
+  process.env.NORMAN_HOME = sandbox
 
   // Nothing installed in the sandbox: fall through to the one on PATH, which
   // is what makes "fresh state, existing binary" a one-variable setup.
@@ -357,21 +357,21 @@ test("isOwalletErrorText recognises owallet's in-stream error marker", () => {
 })
 
 test("auto-started serves forward the session id where the marketplace accepts it", () => {
-  const saved = { env: process.env.NORM_OWALLET_ENV, flag: process.env.OWALLET_V1_SESSION_ID }
+  const saved = { env: process.env.NORMAN_OWALLET_ENV, flag: process.env.OWALLET_V1_SESSION_ID }
   try {
     delete process.env.OWALLET_V1_SESSION_ID
-    process.env.NORM_OWALLET_ENV = "staging"
+    process.env.NORMAN_OWALLET_ENV = "staging"
     expect(Norm.serveEnv().OWALLET_V1_SESSION_ID).toBe("1")
     // Prod runs fathom-x/overpay#445 too.
-    process.env.NORM_OWALLET_ENV = "prod"
+    process.env.NORMAN_OWALLET_ENV = "prod"
     expect(Norm.serveEnv().OWALLET_V1_SESSION_ID).toBe("1")
     // An explicit setting always wins.
-    process.env.NORM_OWALLET_ENV = "staging"
+    process.env.NORMAN_OWALLET_ENV = "staging"
     process.env.OWALLET_V1_SESSION_ID = "0"
     expect(Norm.serveEnv().OWALLET_V1_SESSION_ID).toBe("0")
   } finally {
     for (const [key, value] of [
-      ["NORM_OWALLET_ENV", saved.env],
+      ["NORMAN_OWALLET_ENV", saved.env],
       ["OWALLET_V1_SESSION_ID", saved.flag],
     ] as const) {
       if (value === undefined) delete process.env[key]
@@ -470,7 +470,7 @@ const health = async (base: string): Promise<{ version: string; pid: number; arg
   (await fetch(`${base}/health`)).json()
 
 test("a running serve is replaced when the binary on disk is newer, same version or not", async () => {
-  process.env.NORM_HOME = path.join(home, "sandbox")
+  process.env.NORMAN_HOME = path.join(home, "sandbox")
   const base = Norm.owalletUrl()
   // The port derives from the sandbox path; never touch a serve someone else runs there.
   if (await Norm.probe(base)) return
@@ -480,7 +480,7 @@ test("a running serve is replaced when the binary on disk is newer, same version
   const tools = ["lsof", "ps"].flatMap((tool) => Bun.which(tool, { PATH: originalPath }) ?? [])
   if (tools.length < 2) return
   process.env.PATH = [process.env.PATH, ...tools.map((tool) => path.dirname(tool))].join(path.delimiter)
-  const fake = await fakeOwallet(process.env.NORM_HOME)
+  const fake = await fakeOwallet(process.env.NORMAN_HOME)
   const pids: number[] = []
   try {
     expect(await Norm.startServer(base)).toEqual({ ok: true })
@@ -521,34 +521,34 @@ test("a running serve is replaced when the binary on disk is newer, same version
 }, 30_000)
 
 test("idleTimeout defaults to 30m and can be changed or turned off", () => {
-  const original = process.env.NORM_OWALLET_IDLE_TIMEOUT
+  const original = process.env.NORMAN_OWALLET_IDLE_TIMEOUT
   try {
-    delete process.env.NORM_OWALLET_IDLE_TIMEOUT
+    delete process.env.NORMAN_OWALLET_IDLE_TIMEOUT
     expect(Norm.idleTimeout()).toBe("30m")
-    process.env.NORM_OWALLET_IDLE_TIMEOUT = "2h"
+    process.env.NORMAN_OWALLET_IDLE_TIMEOUT = "2h"
     expect(Norm.idleTimeout()).toBe("2h")
     for (const off of ["0", "0m", "off"]) {
-      process.env.NORM_OWALLET_IDLE_TIMEOUT = off
+      process.env.NORMAN_OWALLET_IDLE_TIMEOUT = off
       expect(Norm.idleTimeout()).toBeUndefined()
     }
   } finally {
-    if (original === undefined) delete process.env.NORM_OWALLET_IDLE_TIMEOUT
-    else process.env.NORM_OWALLET_IDLE_TIMEOUT = original
+    if (original === undefined) delete process.env.NORMAN_OWALLET_IDLE_TIMEOUT
+    else process.env.NORMAN_OWALLET_IDLE_TIMEOUT = original
   }
 })
 
 test("a serve norm starts gets --idle-timeout only from a binary that knows it", async () => {
-  process.env.NORM_HOME = path.join(home, "sandbox")
+  process.env.NORMAN_HOME = path.join(home, "sandbox")
   const base = Norm.owalletUrl()
   if (await Norm.probe(base)) return
   const originalPassword = process.env.OWALLET_PASSWORD
-  const originalIdle = process.env.NORM_OWALLET_IDLE_TIMEOUT
+  const originalIdle = process.env.NORMAN_OWALLET_IDLE_TIMEOUT
   process.env.OWALLET_PASSWORD = "pw"
-  delete process.env.NORM_OWALLET_IDLE_TIMEOUT
+  delete process.env.NORMAN_OWALLET_IDLE_TIMEOUT
   const pids: number[] = []
   try {
     // An older owallet: no flag, or it would refuse to start.
-    const old = await fakeOwallet(process.env.NORM_HOME)
+    const old = await fakeOwallet(process.env.NORMAN_HOME)
     expect(await Norm.serveTakesIdleTimeout(old.bin)).toBe(false)
     expect(await Norm.startServer(base)).toEqual({ ok: true })
     const first = await health(base)
@@ -557,7 +557,7 @@ test("a serve norm starts gets --idle-timeout only from a binary that knows it",
     process.kill(first.pid, "SIGTERM")
     for (let i = 0; i < 40 && (await Norm.probe(base, 200)); i++) await Bun.sleep(50)
 
-    const current = await fakeOwallet(process.env.NORM_HOME, true)
+    const current = await fakeOwallet(process.env.NORMAN_HOME, true)
     expect(await Norm.serveTakesIdleTimeout(current.bin)).toBe(true)
     expect(await Norm.startServer(base)).toEqual({ ok: true })
     const second = await health(base)
@@ -573,8 +573,8 @@ test("a serve norm starts gets --idle-timeout only from a binary that knows it",
     }
     if (originalPassword === undefined) delete process.env.OWALLET_PASSWORD
     else process.env.OWALLET_PASSWORD = originalPassword
-    if (originalIdle === undefined) delete process.env.NORM_OWALLET_IDLE_TIMEOUT
-    else process.env.NORM_OWALLET_IDLE_TIMEOUT = originalIdle
+    if (originalIdle === undefined) delete process.env.NORMAN_OWALLET_IDLE_TIMEOUT
+    else process.env.NORMAN_OWALLET_IDLE_TIMEOUT = originalIdle
   }
 }, 30_000)
 
@@ -597,8 +597,8 @@ test("OVERPAY_URL picks the Overpay and the serve's port", () => {
   process.env.OVERPAY_URL = "http://localhost:3001"
   expect(Norm.owalletUrl()).not.toBe(staging)
 
-  // NORM_OWALLET_URL still pins it.
-  process.env.NORM_OWALLET_URL = "http://127.0.0.1:9999/"
+  // NORMAN_OWALLET_URL still pins it.
+  process.env.NORMAN_OWALLET_URL = "http://127.0.0.1:9999/"
   expect(Norm.owalletUrl()).toBe("http://127.0.0.1:9999")
 })
 
@@ -611,10 +611,10 @@ test("without OVERPAY_URL norm follows the URL a flagless owallet would read", (
   expect(Norm.overpayUrl()).toBe("https://explicit.example")
 })
 
-test("the old NORM_OWALLET_ENV still chooses, but staging needs its URL", () => {
-  process.env.NORM_OWALLET_ENV = "dev"
+test("the old NORMAN_OWALLET_ENV still chooses, but staging needs its URL", () => {
+  process.env.NORMAN_OWALLET_ENV = "dev"
   expect(Norm.overpayUrl()).toBe("http://localhost:3001")
-  process.env.NORM_OWALLET_ENV = "staging"
+  process.env.NORMAN_OWALLET_ENV = "staging"
   expect(Norm.overpayUrl()).toBeUndefined()
   process.env.OVERPAY_RAILS_URL_STAGING = "https://staging.example"
   expect(Norm.overpayUrl()).toBe("https://staging.example")
@@ -712,27 +712,27 @@ test("repointDefaults moves seeded URLs to a relocated port and leaves the user'
 })
 
 test("a build with OVERPAY_URL switching off always uses overpay.com", () => {
-  const g = globalThis as { NORM_OVERPAY_URL_ENABLED?: boolean }
+  const g = globalThis as { NORMAN_OVERPAY_URL_ENABLED?: boolean }
   process.env.OVERPAY_URL = "https://staging.example"
   process.env.OVERPAY_RAILS_URL_PROD = "https://other.example"
   try {
-    g.NORM_OVERPAY_URL_ENABLED = false
+    g.NORMAN_OVERPAY_URL_ENABLED = false
     expect(NormOwalletUrl.switchingEnabled()).toBe(false)
     expect(Norm.overpayUrl()).toBe("https://overpay.com")
     expect(Norm.owalletUrl()).toBe("http://127.0.0.1:8765")
     // The child is told overpay.com outright, so an exported variable can't steer it either.
     expect(NormOwalletUrl.childEnv({}).OVERPAY_RAILS_URL_PROD).toBe("https://overpay.com")
     expect(NormOwalletUrl.cliPrefix()).toBe("")
-    g.NORM_OVERPAY_URL_ENABLED = true
+    g.NORMAN_OVERPAY_URL_ENABLED = true
     expect(Norm.overpayUrl()).toBe("https://staging.example")
   } finally {
-    delete g.NORM_OVERPAY_URL_ENABLED
+    delete g.NORMAN_OVERPAY_URL_ENABLED
   }
   // Running from source (no build define), switching is on.
   expect(NormOwalletUrl.switchingEnabled()).toBe(true)
 })
 
-// norm's own versions are not on npm, so `.opencode/` dirs get the upstream
+// norm's own versions are not on npm, so `.norman/` dirs get the upstream
 // @opencode-ai/plugin norm is synced to. An opencode sync bumps packages/plugin;
 // this fails until Norm.PLUGIN_VERSION follows.
 test("PLUGIN_VERSION matches packages/plugin", async () => {

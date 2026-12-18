@@ -1,5 +1,5 @@
 // End to end through norm's real layer against script/fake-owallet.ts: a
-// `norm run` subprocess in a NORM_HOME sandbox — bootstrap, provider key,
+// `norm run` subprocess in a NORMAN_HOME sandbox — bootstrap, provider key,
 // budget headers, real-spend cost, budget refusal — with only owallet faked.
 import { test, expect, beforeEach, afterEach } from "bun:test"
 import path from "path"
@@ -20,16 +20,16 @@ function env(): Record<string, string> {
   // The test preload turns norm off and keeps the DB in memory; the
   // subprocesses need the real layer and a DB that outlives one invocation.
   for (const k of [
-    "NORM_DISABLE",
+    "NORMAN_DISABLE",
     "OPENCODE_DB",
-    "NORM_OWALLET_URL",
+    "NORMAN_OWALLET_URL",
     "OWALLET_HOME",
     "OWALLET_DB_PATH",
     "OWALLET_CONFIG_DIR",
     "OWALLET_PASSWORD",
   ])
     delete out[k]
-  return { ...out, NORM_HOME: root, OPENCODE_DISABLE_AUTOUPDATE: "1", OPENCODE_DISABLE_MODELS_FETCH: "1" }
+  return { ...out, NORMAN_HOME: root, OPENCODE_DISABLE_AUTOUPDATE: "1", OPENCODE_DISABLE_MODELS_FETCH: "1" }
 }
 
 async function norm(args: string[]) {
@@ -58,11 +58,11 @@ beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "norm-fake-owallet-"))
   project = path.join(root, "project")
   await fs.mkdir(project)
-  const saved = process.env.NORM_HOME
-  process.env.NORM_HOME = root
+  const saved = process.env.NORMAN_HOME
+  process.env.NORMAN_HOME = root
   const port = Number(new URL(Norm.owalletUrl()).port)
-  if (saved === undefined) delete process.env.NORM_HOME
-  else process.env.NORM_HOME = saved
+  if (saved === undefined) delete process.env.NORMAN_HOME
+  else process.env.NORMAN_HOME = saved
   await prepareSandbox(root)
   fake = startFakeOwallet({ port })
 })
