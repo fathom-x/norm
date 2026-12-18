@@ -5,8 +5,9 @@ use std::collections::BTreeSet;
 
 use overpay_sdk::models::{
     Account, BuyerRegistration, CreatedOrder, CreditLoad, CreditPurchase, CreditTransaction,
-    Listing, MerchantCredit, MerchantCreditBalance, OAuthClient, OAuthServerMetadata, OAuthToken,
-    Order, Page, Redemption, Seller, SpendAuthorization, WebSession,
+    Listing, MerchantCredit, MerchantCreditBalance, OAuthClient, OAuthDeviceAuthorization,
+    OAuthServerMetadata, OAuthToken, Order, Page, Redemption, Seller, SpendAuthorization,
+    WebSession,
 };
 use overpay_sdk::{ApiError, Audience, ErrorCode, FromBody, OPERATIONS};
 use serde::Serialize;
@@ -44,6 +45,10 @@ const IMPLEMENTED: &[(&str, &str)] = &[
     ("registerOAuthClient", "oauth().register_client"),
     ("authorizeOAuth", "oauth().authorize_url (browser)"),
     ("approveOAuth", "the user's browser"),
+    (
+        "startDeviceAuthorization",
+        "oauth().start_device_authorization",
+    ),
     ("exchangeOAuthToken", "oauth().exchange_code"),
 ];
 
@@ -148,6 +153,7 @@ fn every_fixture_round_trips_through_its_model() {
             "getOAuthMetadata" => roundtrip::<OAuthServerMetadata>(file, &body, whole),
             "registerOAuthClient" => roundtrip::<OAuthClient>(file, &body, whole),
             "exchangeOAuthToken" => roundtrip::<OAuthToken>(file, &body, whole),
+            "startDeviceAuthorization" => roundtrip::<OAuthDeviceAuthorization>(file, &body, whole),
             other => panic!("{file}: no model mapped for {other}"),
         }
     }
@@ -252,6 +258,7 @@ fn every_cents_field_accepts_a_fraction() {
             "getOAuthMetadata" => roundtrip::<OAuthServerMetadata>(file, &body, whole),
             "registerOAuthClient" => roundtrip::<OAuthClient>(file, &body, whole),
             "exchangeOAuthToken" => roundtrip::<OAuthToken>(file, &body, whole),
+            "startDeviceAuthorization" => roundtrip::<OAuthDeviceAuthorization>(file, &body, whole),
             other => panic!("{file}: no model mapped for {other}"),
         }
     }

@@ -61,4 +61,24 @@ pub struct OAuthToken {
     pub extra: Map<String, Value>,
 }
 
-crate::response::whole_body!(OAuthServerMetadata, OAuthClient, OAuthToken);
+/// A started device sign-in (RFC 8628): show the person
+/// `verification_uri` and `user_code`, then poll with `device_code`.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OAuthDeviceAuthorization {
+    pub device_code: String,
+    pub user_code: String,
+    pub verification_uri: String,
+    pub verification_uri_complete: String,
+    pub expires_in: u64,
+    pub interval: u64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+crate::response::whole_body!(
+    OAuthServerMetadata,
+    OAuthClient,
+    OAuthToken,
+    OAuthDeviceAuthorization
+);

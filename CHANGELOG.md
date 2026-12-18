@@ -4,6 +4,19 @@ All notable changes to the Rust port of `owallet` are documented here.
 
 ## Unreleased
 
+### `owallet authorize` signs in like a TV (issue #442)
+
+- `authorize` no longer opens a listener on 127.0.0.1 and waits for the
+  browser to be redirected there, which failed over SSH, in containers
+  and VMs, and under an agent. It now prints a link and a short code
+  (`BCDF-GHJK`); approve it on overpay.com from any device and owallet
+  picks the approval up by polling (OAuth 2.0 Device Authorization
+  Grant, RFC 8628, with PKCE).
+- If polling can't hear the approval, the approval page shows a code to
+  paste into the terminal, which finishes the sign-in the same way.
+- `overpay-sdk` gains `flows::DeviceFlow` and
+  `OAuth::start_device_authorization` / `exchange_device_code`.
+
 ### `owallet serve --idle-timeout`
 
 - `owallet serve --idle-timeout 30m` exits, and so locks the wallet, once

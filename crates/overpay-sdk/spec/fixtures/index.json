@@ -75,6 +75,10 @@
     "operation": "exchangeOAuthToken",
     "status": 200
   },
+  "oauth_device_authorization.json": {
+    "operation": "startDeviceAuthorization",
+    "status": 200
+  },
   "orders_create_paid.json": {
     "operation": "createOrder",
     "status": 201

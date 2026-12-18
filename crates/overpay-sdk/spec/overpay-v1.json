@@ -1690,6 +1690,59 @@
         }
       }
     },
+    "/oauth/device_authorization": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "startDeviceAuthorization",
+        "security": [],
+        "summary": "Start a sign-in approved from another device (RFC 8628)",
+        "description": "For a client that can't receive a browser redirect (over SSH, in a\ncontainer, run by an agent). Show the person `verification_uri` and\n`user_code` (or `verification_uri_complete`); they approve on\nOverpay from any device. Then poll `/oauth/token` with\n`grant_type=urn:ietf:params:oauth:grant-type:device_code`, the\n`device_code` and the PKCE `code_verifier`, no faster than\n`interval` seconds. After approving, the page also shows a code the\nperson can paste back: trade it as an authorization code with\n`redirect_uri=urn:ietf:wg:oauth:2.0:oob` and the same verifier.\nEither way gives one token.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthDeviceAuthorizationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The device and user codes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthDeviceAuthorization"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 6749 error (`invalid_request`, PKCE S256 required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many sign-ins started from this address (`slow_down`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/oauth/token": {
       "post": {
         "tags": [
@@ -1697,7 +1750,7 @@
         ],
         "operationId": "exchangeOAuthToken",
         "security": [],
-        "summary": "Exchange an authorization code (with its PKCE verifier) for an API token",
+        "summary": "Exchange an authorization code or a device code (with the PKCE verifier) for an API token",
         "requestBody": {
           "required": true,
           "content": {
@@ -1720,7 +1773,7 @@
             }
           },
           "400": {
-            "description": "RFC 6749 error (`unsupported_grant_type`, `invalid_grant`)",
+            "description": "RFC 6749 error (`unsupported_grant_type`, `invalid_grant`). For\nthe device code grant also RFC 8628's `authorization_pending`\n(ask again after `interval`), `slow_down` (wait 5 seconds\nlonger from now on), `access_denied` and `expired_token`.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -4896,6 +4949,9 @@
           "registration_endpoint": {
             "type": "string"
           },
+          "device_authorization_endpoint": {
+            "type": "string"
+          },
           "response_types_supported": {
             "type": "array",
             "items": {
@@ -4977,15 +5033,15 @@
         "type": "object",
         "required": [
           "grant_type",
-          "code",
-          "redirect_uri",
           "code_verifier"
         ],
+        "description": "`authorization_code` needs `code` and `redirect_uri`; the device\ncode grant needs `device_code`.\n",
         "properties": {
           "grant_type": {
             "type": "string",
             "enum": [
-              "authorization_code"
+              "authorization_code",
+              "urn:ietf:params:oauth:grant-type:device_code"
             ]
           },
           "code": {
@@ -4994,11 +5050,78 @@
           "redirect_uri": {
             "type": "string"
           },
+          "device_code": {
+            "type": "string"
+          },
           "code_verifier": {
             "type": "string"
           },
           "client_id": {
             "type": "string"
+          }
+        }
+      },
+      "OAuthDeviceAuthorizationRequest": {
+        "type": "object",
+        "required": [
+          "code_challenge",
+          "code_challenge_method"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "client_name": {
+            "type": "string",
+            "description": "Shown to the person on the approval page"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "code_challenge": {
+            "type": "string"
+          },
+          "code_challenge_method": {
+            "type": "string",
+            "enum": [
+              "S256"
+            ]
+          }
+        }
+      },
+      "OAuthDeviceAuthorization": {
+        "type": "object",
+        "required": [
+          "device_code",
+          "user_code",
+          "verification_uri",
+          "verification_uri_complete",
+          "expires_in",
+          "interval"
+        ],
+        "properties": {
+          "device_code": {
+            "type": "string",
+            "description": "Secret; only the client sends it back"
+          },
+          "user_code": {
+            "type": "string",
+            "description": "What the person types, such as BCDF-GHJK"
+          },
+          "verification_uri": {
+            "type": "string"
+          },
+          "verification_uri_complete": {
+            "type": "string",
+            "description": "The address with the code filled in"
+          },
+          "expires_in": {
+            "type": "integer",
+            "description": "Seconds until both codes stop working"
+          },
+          "interval": {
+            "type": "integer",
+            "description": "Seconds to wait between polls"
           }
         }
       },
