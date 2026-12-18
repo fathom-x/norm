@@ -321,17 +321,29 @@ Overpay Norman uses, default `https://overpay.com`; replaces the
 over the derived one — ignored under `NORMAN_HOME`), `NORMAN_DEBUG=1`
 (bootstrap diagnostics on stderr), `NORMAN_HOME` (sandbox root, below),
 `NORMAN_OWALLET_IDLE_TIMEOUT` (how long a serve Norman starts may sit unused
-before it exits and locks the wallet, default `30m`; `0` or `off` runs it
-until stopped).
+before it exits and locks the wallet; off by default, `30m` or `2h` turns
+it on).
 
-**A serve Norman starts locks itself when unused** (issue 25). `owallet
-serve` is shared and outlives Norman, so Norman never kills it; `startServer`
-passes `--idle-timeout` (`Norm.idleTimeout()`), and the serve exits once
-no request has been seen for that long. Every open Norman window polls
-`/v1/status` every 60 s, which keeps it up; after it locks, the provider's
-revive path starts it again on the next request. The flag goes only to a
-binary whose `serve --help` lists it (`Norm.serveTakesIdleTimeout`), so an
-older owallet still starts. Tests: `test/norm/norm.test.ts`.
+**No wallet password, no auto-lock** (management, 2026-12-18: the wallet
+only spends credits for now, and an unattended `/loop` must never stall
+because the wallet locked). A new wallet is set up under a random password
+Norman generates and keeps beside the database (`Norm.walletPasswordFile()`,
+`<owallet dir>/norman-password`, mode 0600, written before `owallet init`);
+every launch, TTY or not, reads it into `OWALLET_PASSWORD`
+(`Norm.applyAutoSetupPassword`). An exported `OWALLET_PASSWORD` wins; a
+wallet whose owner chose a password before this is asked once at a TTY
+(`Norm.ensureServePassword`) and the answer is kept in the same file; the
+legacy `"norm"` default of norm#18 wallets still applies. Random rather than
+a fixed word so a copy of the database alone doesn't open. The same password
+logs into the wallet dashboard, though nobody needs to type it there:
+every serve Norman starts gets `--loopback-login` (owallet from
+fathom-x/overpay#1317; only to a binary whose `serve --help` lists it,
+`Norm.serveTakesLoopbackLogin`), which signs a browser on this machine
+straight in; `NORMAN_OWALLET_LOOPBACK_LOGIN=0` leaves it off. The serve's idle lock (issue 25,
+`Norm.idleTimeout()`, `--idle-timeout`) is off unless
+`NORMAN_OWALLET_IDLE_TIMEOUT` is set, and then goes only to a binary whose
+`serve --help` lists the flag (`Norm.serveTakesIdleTimeout`). Tests:
+`test/norm/norm.test.ts`.
 
 **One Overpay URL, one port per host** (`packages/core/src/norm-owallet-url.ts`,
 `NormOwalletUrl`, shared by `norm.ts` and the TUI's owallet widget so the

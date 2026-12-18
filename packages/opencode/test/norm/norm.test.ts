@@ -165,6 +165,50 @@ test("auto-setup marker roundtrips and drives the default password", async () =>
   }
 })
 
+test("the wallet password Norman keeps unlocks every launch", async () => {
+  const originalPassword = process.env.OWALLET_PASSWORD
+  delete process.env.OWALLET_PASSWORD
+  try {
+    // Beside the database, so it moves with the wallet and the sandbox.
+    expect(path.dirname(Norm.walletPasswordFile())).toBe(path.dirname(Norm.owalletDbPath()))
+    expect(await Norm.readStoredWalletPassword()).toBeUndefined()
+
+    const generated = Norm.generateWalletPassword()
+    expect(generated.length).toBeGreaterThanOrEqual(40)
+    expect(Norm.generateWalletPassword()).not.toBe(generated)
+
+    await Norm.storeWalletPassword(generated)
+    expect(await Norm.readStoredWalletPassword()).toBe(generated)
+    if (process.platform !== "win32") {
+      expect((await fs.stat(Norm.walletPasswordFile())).mode & 0o777).toBe(0o600)
+    }
+
+    // It wins over the legacy default…
+    await Norm.recordAutoSetup(true)
+    await Norm.applyAutoSetupPassword()
+    expect(process.env["OWALLET_PASSWORD"] as string | undefined).toBe(generated)
+
+    // …and an exported password wins over it.
+    process.env.OWALLET_PASSWORD = "user-picked"
+    await Norm.applyAutoSetupPassword()
+    expect(process.env.OWALLET_PASSWORD).toBe("user-picked")
+
+    // With no terminal, the launch unlock still applies it and never asks.
+    delete process.env.OWALLET_PASSWORD
+    delete process.env.NORMAN_DISABLE
+    let asked = false
+    await Norm.ensureServePassword(async () => {
+      asked = true
+      return ""
+    })
+    expect(asked).toBe(false)
+    expect(process.env["OWALLET_PASSWORD"] as string | undefined).toBe(generated)
+  } finally {
+    if (originalPassword === undefined) delete process.env.OWALLET_PASSWORD
+    else process.env.OWALLET_PASSWORD = originalPassword
+  }
+})
+
 test("needsWalletSetup respects NORMAN_DISABLE", async () => {
   process.env.NORMAN_DISABLE = "1"
   await makeBinary(bundled())
@@ -520,11 +564,28 @@ test("a running serve is replaced when the binary on disk is newer, same version
   }
 }, 30_000)
 
-test("idleTimeout defaults to 30m and can be changed or turned off", () => {
+test("loopbackLogin is on unless turned off", () => {
+  const original = process.env.NORMAN_OWALLET_LOOPBACK_LOGIN
+  try {
+    delete process.env.NORMAN_OWALLET_LOOPBACK_LOGIN
+    expect(Norm.loopbackLogin()).toBe(true)
+    for (const off of ["0", "off", "false", "no", " OFF "]) {
+      process.env.NORMAN_OWALLET_LOOPBACK_LOGIN = off
+      expect(Norm.loopbackLogin()).toBe(false)
+    }
+    process.env.NORMAN_OWALLET_LOOPBACK_LOGIN = "1"
+    expect(Norm.loopbackLogin()).toBe(true)
+  } finally {
+    if (original === undefined) delete process.env.NORMAN_OWALLET_LOOPBACK_LOGIN
+    else process.env.NORMAN_OWALLET_LOOPBACK_LOGIN = original
+  }
+})
+
+test("idleTimeout is off by default and can be turned on", () => {
   const original = process.env.NORMAN_OWALLET_IDLE_TIMEOUT
   try {
     delete process.env.NORMAN_OWALLET_IDLE_TIMEOUT
-    expect(Norm.idleTimeout()).toBe("30m")
+    expect(Norm.idleTimeout()).toBeUndefined()
     process.env.NORMAN_OWALLET_IDLE_TIMEOUT = "2h"
     expect(Norm.idleTimeout()).toBe("2h")
     for (const off of ["0", "0m", "off"]) {
@@ -557,14 +618,26 @@ test("a serve norm starts gets --idle-timeout only from a binary that knows it",
     process.kill(first.pid, "SIGTERM")
     for (let i = 0; i < 40 && (await Norm.probe(base, 200)); i++) await Bun.sleep(50)
 
+    // A current one, with the lock off (the default): still no flag.
     const current = await fakeOwallet(process.env.NORMAN_HOME, true)
     expect(await Norm.serveTakesIdleTimeout(current.bin)).toBe(true)
     expect(await Norm.startServer(base)).toEqual({ ok: true })
     const second = await health(base)
     pids.push(second.pid)
-    const at = second.args.indexOf("--idle-timeout")
+    expect(second.args).not.toContain("--idle-timeout")
+    process.kill(second.pid, "SIGTERM")
+    for (let i = 0; i < 40 && (await Norm.probe(base, 200)); i++) await Bun.sleep(50)
+
+    // Turned on: the flag carries the duration.
+    process.env.NORMAN_OWALLET_IDLE_TIMEOUT = "30m"
+    expect(await Norm.startServer(base)).toEqual({ ok: true })
+    const third = await health(base)
+    pids.push(third.pid)
+    const at = third.args.indexOf("--idle-timeout")
     expect(at).toBeGreaterThan(-1)
-    expect(second.args[at + 1]).toBe(Norm.IDLE_TIMEOUT)
+    expect(third.args[at + 1]).toBe("30m")
+    // The fake knows no --loopback-login, so it is never passed.
+    expect(third.args).not.toContain("--loopback-login")
   } finally {
     for (const pid of pids) {
       try {

@@ -174,6 +174,98 @@ async fn logout_clears_session() {
 }
 
 // ---------------------------------------------------------------------------
+// Loopback login (`owallet serve --loopback-login`)
+// ---------------------------------------------------------------------------
+
+fn loopback_harness(on: bool) -> Harness {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("test.db");
+    let db = Database::init(&path, MASTER_PW).expect("init");
+    let state = AppState::for_test(db).with_loopback_login(on);
+    let mut server = TestServer::new(build_router(state)).expect("server");
+    server.save_cookies();
+    Harness { server, _tmp: tmp }
+}
+
+#[tokio::test]
+async fn loopback_login_signs_in_a_browser_on_this_machine() {
+    let h = loopback_harness(true);
+    for host in [
+        "127.0.0.1:8765",
+        "localhost:8765",
+        "[::1]:8765",
+        "localhost",
+    ] {
+        let h = loopback_harness(true);
+        let res = h.server.get("/wallet/login").add_header("host", host).await;
+        res.assert_status(StatusCode::SEE_OTHER);
+        assert_eq!(
+            res.header("location").to_str().unwrap(),
+            "/wallet",
+            "{host}"
+        );
+        h.server.get("/wallet").await.assert_status_ok();
+    }
+    // Signing out shows the form, rather than signing straight back in.
+    h.server
+        .get("/wallet/login")
+        .add_header("host", "127.0.0.1:8765")
+        .await
+        .assert_status(StatusCode::SEE_OTHER);
+    let out = h.server.post("/wallet/logout").await;
+    assert_eq!(
+        out.header("location").to_str().unwrap(),
+        "/wallet/login?signed_out=1"
+    );
+    let form = h
+        .server
+        .get("/wallet/login?signed_out=1")
+        .add_header("host", "127.0.0.1:8765")
+        .await;
+    form.assert_status_ok();
+    h.server
+        .get("/wallet")
+        .await
+        .assert_status(StatusCode::SEE_OTHER);
+}
+
+#[tokio::test]
+async fn loopback_login_refuses_another_host_name() {
+    // A page on another site reaching the port through DNS rebinding sends
+    // its own name as the host.
+    for host in [
+        "evil.example:8765",
+        "127.0.0.1.evil.example",
+        "10.0.0.5:8765",
+        "localhost:x",
+    ] {
+        let h = loopback_harness(true);
+        let res = h.server.get("/wallet/login").add_header("host", host).await;
+        res.assert_status_ok();
+        h.server
+            .get("/wallet")
+            .await
+            .assert_status(StatusCode::SEE_OTHER);
+    }
+}
+
+#[tokio::test]
+async fn loopback_login_is_off_by_default() {
+    let h = loopback_harness(false);
+    h.server
+        .get("/wallet/login")
+        .add_header("host", "127.0.0.1:8765")
+        .await
+        .assert_status_ok();
+    h.server
+        .get("/wallet")
+        .await
+        .assert_status(StatusCode::SEE_OTHER);
+    let out = h.server.post("/wallet/logout").await;
+    assert_eq!(out.header("location").to_str().unwrap(), "/wallet/login");
+}
+
+// ---------------------------------------------------------------------------
 // Wallet (per-wallet password) login
 // ---------------------------------------------------------------------------
 

@@ -68,6 +68,11 @@ pub struct AppState {
     pub legacy_host_keys: Vec<String>,
     /// Short-lived map of dashboard → Overpay OAuth handshakes in flight.
     pub pending_auth: PendingDashboardAuthMap,
+    /// Sign a browser on this machine into the dashboard as admin without
+    /// the password (`owallet serve --loopback-login`). Off by default; see
+    /// [`crate::dashboard::login::loopback_host`] for what counts as this
+    /// machine.
+    pub loopback_login: bool,
 }
 
 impl AppState {
@@ -119,7 +124,15 @@ impl AppState {
             public_base_url,
             legacy_host_keys,
             pending_auth: PendingDashboardAuthMap::default(),
+            loopback_login: false,
         }
+    }
+
+    /// Turn on password-free dashboard sign-in for browsers on this machine.
+    #[must_use]
+    pub fn with_loopback_login(mut self, on: bool) -> Self {
+        self.loopback_login = on;
+        self
     }
 
     /// Register another host key to read through when [`Self::host_key`]
@@ -170,6 +183,7 @@ impl AppState {
             public_base_url: self.public_base_url.clone(),
             legacy_host_keys: self.legacy_host_keys.clone(),
             pending_auth: PendingDashboardAuthMap::default(),
+            loopback_login: self.loopback_login,
         }
     }
 }

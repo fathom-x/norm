@@ -83,10 +83,17 @@ pub fn dispatch(args: Cli) -> Result<()> {
         ref port,
         ref host,
         idle_timeout,
+        loopback_login,
     } = args.command
     {
         let idle_timeout = idle_timeout.filter(|d| !d.is_zero());
-        return serve::run_with_cli(&args, port.clone(), host.clone(), idle_timeout);
+        return serve::run_with_cli(
+            &args,
+            port.clone(),
+            host.clone(),
+            idle_timeout,
+            loopback_login,
+        );
     }
     if let Command::Install {
         claude_local,

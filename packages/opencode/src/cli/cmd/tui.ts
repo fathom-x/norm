@@ -152,7 +152,7 @@ export const TuiThreadCommand = cmd({
     // norm: first-launch prompts, before the TUI owns the terminal. With
     // both a pre-existing owallet and norm's bundled one present, ask which
     // to use; with no wallet database yet, set one up so the very first
-    // session can connect — automatically (default password + generated
+    // session can connect — automatically (random kept password + generated
     // wallet + an offer to connect to Overpay) for the bundled owallet,
     // interactively for a pre-existing install. Never blocks startup on
     // failure.
@@ -162,9 +162,9 @@ export const TuiThreadCommand = cmd({
       const { Norm } = await import("@/norm/norm")
       await Norm.firstRunOwalletChoice(UI.input).catch(() => {})
       await Norm.firstRunWalletSetup(UI.input, UI.inputSecret).catch(() => {})
-      // No default password: collect it now (validated, env-only) so the
-      // bootstrap can start `owallet serve` — and so the authorize retry
-      // below runs non-interactively.
+      // Unlock with the password Norman keeps beside the wallet (asks once
+      // only for a wallet with a password of its own), so the bootstrap can
+      // start `owallet serve` and the authorize retry below runs unprompted.
       await Norm.ensureServePassword(UI.inputSecret).catch(() => {})
       // Getting started means being connected to Overpay: retry a
       // not-yet-successful authorize on every launch until it lands.

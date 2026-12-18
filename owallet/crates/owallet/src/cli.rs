@@ -61,6 +61,12 @@ pub enum Command {
         /// open counts as activity. `0` or unset: run until stopped.
         #[arg(long, value_name = "DURATION", value_parser = parse_idle_timeout_arg)]
         idle_timeout: Option<std::time::Duration>,
+        /// Sign a browser on this machine into the dashboard as admin with
+        /// no password. Only on a loopback bind, and only for requests to
+        /// localhost, 127.0.0.1 or [::1]. Anything that can open the
+        /// dashboard on this machine can then spend from the wallet.
+        #[arg(long)]
+        loopback_login: bool,
     },
 
     /// Generate a fresh BIP-39 seed phrase and store it.
