@@ -430,8 +430,10 @@ test("harnessNote does not replay a relayed web page to the model", () => {
 
 // A fake owallet: `--version` prints the version in `version`, `serve` runs a
 // real server on the requested port whose /health reports that version, the
-// Overpay it was started for and its own pid, so a test can tell a reused serve from a restarted one.
-async function fakeOwallet(root: string) {
+// Overpay it was started for, its own pid (so a test can tell a reused serve
+// from a restarted one) and the arguments it got. `serve --help` lists
+// `--idle-timeout` only when `idleFlag` is set, like owallet before and after it.
+async function fakeOwallet(root: string, idleFlag = false) {
   const bin = path.join(root, "bin", "owallet")
   const server = path.join(root, "fake-serve.ts")
   const version = path.join(root, "version")
@@ -443,7 +445,8 @@ async function fakeOwallet(root: string) {
 const version = (await Bun.file(${JSON.stringify(version)}).text()).trim()
 // Like owallet: the Overpay comes from OVERPAY_RAILS_URL_PROD, which norm sets.
 const overpay_url = process.env.OVERPAY_RAILS_URL_PROD
-Bun.serve({ port, hostname: "127.0.0.1", fetch: () => Response.json({ name: "owallet", version, overpay_url, pid: process.pid }) })
+const args = process.argv.slice(2)
+Bun.serve({ port, hostname: "127.0.0.1", fetch: () => Response.json({ name: "owallet", version, overpay_url, pid: process.pid, args }) })
 `,
   )
   await fs.mkdir(path.dirname(bin), { recursive: true })
@@ -452,6 +455,7 @@ Bun.serve({ port, hostname: "127.0.0.1", fetch: () => Response.json({ name: "owa
     `#!/bin/sh
 case "$*" in
   *--version*) read v < ${version}; echo "owallet $v" ;;
+  *--help*) echo "Usage: owallet serve [OPTIONS]"; ${idleFlag ? 'echo "      --idle-timeout <DURATION>"' : "true"} ;;
   *serve*) exec ${process.execPath} ${server} "$@" ;;
 esac
 `,
@@ -462,7 +466,7 @@ esac
   return { bin, version }
 }
 
-const health = async (base: string): Promise<{ version: string; pid: number }> =>
+const health = async (base: string): Promise<{ version: string; pid: number; args: string[] }> =>
   (await fetch(`${base}/health`)).json()
 
 test("a running serve is replaced when the binary on disk is newer, same version or not", async () => {
@@ -513,6 +517,64 @@ test("a running serve is replaced when the binary on disk is newer, same version
     }
     if (originalPassword === undefined) delete process.env.OWALLET_PASSWORD
     else process.env.OWALLET_PASSWORD = originalPassword
+  }
+}, 30_000)
+
+test("idleTimeout defaults to 30m and can be changed or turned off", () => {
+  const original = process.env.NORM_OWALLET_IDLE_TIMEOUT
+  try {
+    delete process.env.NORM_OWALLET_IDLE_TIMEOUT
+    expect(Norm.idleTimeout()).toBe("30m")
+    process.env.NORM_OWALLET_IDLE_TIMEOUT = "2h"
+    expect(Norm.idleTimeout()).toBe("2h")
+    for (const off of ["0", "0m", "off"]) {
+      process.env.NORM_OWALLET_IDLE_TIMEOUT = off
+      expect(Norm.idleTimeout()).toBeUndefined()
+    }
+  } finally {
+    if (original === undefined) delete process.env.NORM_OWALLET_IDLE_TIMEOUT
+    else process.env.NORM_OWALLET_IDLE_TIMEOUT = original
+  }
+})
+
+test("a serve norm starts gets --idle-timeout only from a binary that knows it", async () => {
+  process.env.NORM_HOME = path.join(home, "sandbox")
+  const base = Norm.owalletUrl()
+  if (await Norm.probe(base)) return
+  const originalPassword = process.env.OWALLET_PASSWORD
+  const originalIdle = process.env.NORM_OWALLET_IDLE_TIMEOUT
+  process.env.OWALLET_PASSWORD = "pw"
+  delete process.env.NORM_OWALLET_IDLE_TIMEOUT
+  const pids: number[] = []
+  try {
+    // An older owallet: no flag, or it would refuse to start.
+    const old = await fakeOwallet(process.env.NORM_HOME)
+    expect(await Norm.serveTakesIdleTimeout(old.bin)).toBe(false)
+    expect(await Norm.startServer(base)).toEqual({ ok: true })
+    const first = await health(base)
+    pids.push(first.pid)
+    expect(first.args).not.toContain("--idle-timeout")
+    process.kill(first.pid, "SIGTERM")
+    for (let i = 0; i < 40 && (await Norm.probe(base, 200)); i++) await Bun.sleep(50)
+
+    const current = await fakeOwallet(process.env.NORM_HOME, true)
+    expect(await Norm.serveTakesIdleTimeout(current.bin)).toBe(true)
+    expect(await Norm.startServer(base)).toEqual({ ok: true })
+    const second = await health(base)
+    pids.push(second.pid)
+    const at = second.args.indexOf("--idle-timeout")
+    expect(at).toBeGreaterThan(-1)
+    expect(second.args[at + 1]).toBe(Norm.IDLE_TIMEOUT)
+  } finally {
+    for (const pid of pids) {
+      try {
+        process.kill(pid, "SIGTERM")
+      } catch {}
+    }
+    if (originalPassword === undefined) delete process.env.OWALLET_PASSWORD
+    else process.env.OWALLET_PASSWORD = originalPassword
+    if (originalIdle === undefined) delete process.env.NORM_OWALLET_IDLE_TIMEOUT
+    else process.env.NORM_OWALLET_IDLE_TIMEOUT = originalIdle
   }
 }, 30_000)
 
@@ -668,4 +730,12 @@ test("a build with OVERPAY_URL switching off always uses overpay.com", () => {
   }
   // Running from source (no build define), switching is on.
   expect(NormOwalletUrl.switchingEnabled()).toBe(true)
+})
+
+// norm's own versions are not on npm, so `.opencode/` dirs get the upstream
+// @opencode-ai/plugin norm is synced to. An opencode sync bumps packages/plugin;
+// this fails until Norm.PLUGIN_VERSION follows.
+test("PLUGIN_VERSION matches packages/plugin", async () => {
+  const pkg = await Bun.file(path.join(import.meta.dir, "../../../plugin/package.json")).json()
+  expect(Norm.PLUGIN_VERSION).toBe(pkg.version)
 })

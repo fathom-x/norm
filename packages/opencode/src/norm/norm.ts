@@ -23,6 +23,17 @@ import type { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 // binaries, serve port — under one throwaway directory (see `normHome`).
 
 export const PROVIDER_ID = "overpay"
+
+/**
+ * The `@opencode-ai/plugin` version installed into each `.opencode/` config
+ * directory, so a project's own tools and plugins can import it. Upstream
+ * installs the release's own version, but norm's versions (0.1.x) were never
+ * published to npm: the install failed, the import of every project tool
+ * failed with it, and every prompt in such a project answered "Unexpected
+ * server error". This is the upstream release norm is synced to, the version
+ * of `packages/plugin` (a test keeps the two equal; bump it on each sync).
+ */
+export const PLUGIN_VERSION = "1.18.18"
 export const MCP_NAME = "owallet"
 /** opencode names an MCP server's tools `<server>_<tool>`. */
 export const MCP_TOOL_PREFIX = `${MCP_NAME}_`
@@ -1116,6 +1127,38 @@ function binaryVersion(bin: string): Promise<string | undefined> {
   })
 }
 
+/**
+ * How long a serve norm starts may sit with no requests before it exits and
+ * so locks the wallet (fathom-x/norm#25). The serve is shared and outlives
+ * norm, so norm never kills it; instead it stops itself once nothing uses
+ * it. Every open norm window polls `/v1/status`, which keeps it up, and the
+ * provider's revive path starts it again on the next request after it
+ * locked. `NORM_OWALLET_IDLE_TIMEOUT` overrides the default (`0` or `off`:
+ * run until stopped, as before).
+ */
+export const IDLE_TIMEOUT = "30m"
+
+export function idleTimeout(): string | undefined {
+  const value = process.env.NORM_OWALLET_IDLE_TIMEOUT?.trim()
+  if (value === undefined || value === "") return IDLE_TIMEOUT
+  if (value === "off" || /^0+[a-z]*$/i.test(value)) return undefined
+  return value
+}
+
+/**
+ * Whether this owallet binary knows `serve --idle-timeout`. Asked of the
+ * binary's own help rather than its version: owallet's versions are bumped
+ * here, apart from the overpay builds the flag arrives in, and an older
+ * binary handed an unknown flag would refuse to start at all.
+ */
+export function serveTakesIdleTimeout(bin: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile(bin, ["serve", "--help"], { timeout: 10_000 }, (error, stdout) => {
+      resolve(!error && stdout.includes("--idle-timeout"))
+    })
+  })
+}
+
 /** The running serve's version via GET /health; undefined for serves predating the endpoint. */
 async function serveVersion(base: string, timeoutMs = 1500): Promise<string | undefined> {
   try {
@@ -1374,6 +1417,8 @@ export async function startServer(base: string, options: StartOptions = {}): Pro
 
   const port = new URL(base).port || String(NormOwalletUrl.DEFAULT_PORT)
   const args = ["serve", "--port", port]
+  const idle = idleTimeout()
+  if (idle && (await serveTakesIdleTimeout(bin))) args.push("--idle-timeout", idle)
   const child = spawn(bin, args, {
     detached: true,
     stdio: "ignore",

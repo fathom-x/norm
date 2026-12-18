@@ -480,3 +480,36 @@ fn password_set_replaces_the_wallet_password() {
         .success()
         .stdout(contains("Replaced the wallet password"));
 }
+
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+#[test]
+fn serve_exits_after_its_idle_timeout() {
+    let tmp = TempDir::new().unwrap();
+    owallet(&tmp, "pw").arg("init").assert().success();
+    owallet(&tmp, "pw")
+        .args(["serve", "--host", "127.0.0.1", "--port"])
+        .arg(free_port().to_string())
+        .args(["--idle-timeout", "1s"])
+        .timeout(std::time::Duration::from_secs(30))
+        .assert()
+        .success()
+        .stdout(contains("idle timeout 1s"))
+        .stdout(contains("no requests for 1s"));
+}
+
+#[test]
+fn serve_rejects_a_bad_idle_timeout() {
+    let tmp = TempDir::new().unwrap();
+    owallet(&tmp, "pw")
+        .args(["serve", "--idle-timeout", "30x"])
+        .assert()
+        .failure()
+        .stderr(contains("idle timeout"));
+}

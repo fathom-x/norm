@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use owallet_config::{defaults, parse_ports, read_all_vars, resolve, BuiltinEnv, ResolvedConfig};
 use owallet_db::{default_db_path, Database};
-use owallet_http::{build_full_router, AppState, EvmConfig};
+use owallet_http::{build_full_router, AppState, EvmConfig, IdleTracker};
 use owallet_overpay::OverpayClient;
 
 use super::{CmdError, Result};
@@ -34,6 +34,7 @@ pub fn run_with_cli(
     cli: &Cli,
     port_override: Option<String>,
     host_override: Option<String>,
+    idle_timeout: Option<std::time::Duration>,
 ) -> Result<()> {
     let configs = collect_configs(cli, port_override.as_deref(), host_override.as_deref())?;
 
@@ -138,6 +139,9 @@ pub fn run_with_cli(
     rt.block_on(async move {
         let (shutdown_tx, _) = tokio::sync::broadcast::channel::<()>(1);
         let mut tasks = Vec::with_capacity(per_server.len());
+        // One clock for every server: they share one unlocked database, so
+        // the process is idle only when all of them are.
+        let idle = IdleTracker::new();
 
         for (cfg, state) in per_server {
             println!(
@@ -153,7 +157,7 @@ pub fn run_with_cli(
                 cfg.label, cfg.rails_url, cfg.evm_rpc_url, cfg.evm_network
             );
 
-            let app = build_full_router(state, cfg.issuer_url.clone());
+            let app = idle.layer(build_full_router(state, cfg.issuer_url.clone()));
             let listener = tokio::net::TcpListener::bind(cfg.bind)
                 .await
                 .map_err(|e| CmdError::BadInput(format!("bind {}: {e}", cfg.bind)))?;
@@ -173,9 +177,28 @@ pub fn run_with_cli(
             }));
         }
 
-        // Wait for SIGTERM / Ctrl+C, then signal every server.
-        wait_for_shutdown().await;
-        println!("\nshutting down…");
+        if let Some(timeout) = idle_timeout {
+            println!(
+                "idle timeout {} — the wallet locks (serve exits) after that long with no requests",
+                describe_duration(timeout)
+            );
+        }
+
+        // Wait for SIGTERM / Ctrl+C (or the idle timeout), then signal
+        // every server.
+        let idle_wait = async {
+            match idle_timeout {
+                Some(timeout) => idle.idle_for(timeout).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            _ = wait_for_shutdown() => println!("\nshutting down…"),
+            _ = idle_wait => println!(
+                "\nno requests for {} — locking the wallet and shutting down…",
+                describe_duration(idle_timeout.unwrap_or_default())
+            ),
+        }
         let _ = shutdown_tx.send(());
         // Give connections up to 3 s to drain, then exit. Without the
         // timeout, keep-alive connections (e.g. Claude Code's MCP client)
@@ -375,6 +398,18 @@ fn label_from_path(path: &std::path::Path) -> String {
         .unwrap_or_else(|| "config".to_string())
 }
 
+/// `90s`, `30m`, `2h`: the largest whole unit, as `--idle-timeout` takes it.
+fn describe_duration(d: std::time::Duration) -> String {
+    let secs = d.as_secs();
+    if secs > 0 && secs.is_multiple_of(3600) {
+        format!("{}h", secs / 3600)
+    } else if secs > 0 && secs.is_multiple_of(60) {
+        format!("{}m", secs / 60)
+    } else {
+        format!("{secs}s")
+    }
+}
+
 async fn wait_for_shutdown() {
     // SIGTERM → graceful drain (systemd / container orchestrators).
     // ctrl_c (SIGINT via tokio kqueue) → fallback if the sigwait thread
@@ -440,6 +475,7 @@ mod tests {
             command: crate::cli::Command::Serve {
                 port: None,
                 host: None,
+                idle_timeout: None,
             },
         };
         let confs = collect_configs(&cli, None, Some("127.0.0.1")).unwrap();
@@ -460,6 +496,7 @@ mod tests {
             command: crate::cli::Command::Serve {
                 port: None,
                 host: None,
+                idle_timeout: None,
             },
         };
         let confs = collect_configs(&cli, None, Some("127.0.0.1")).unwrap();
@@ -488,6 +525,7 @@ mod tests {
             command: crate::cli::Command::Serve {
                 port: None,
                 host: None,
+                idle_timeout: None,
             },
         };
         let err = collect_configs(&cli, None, Some("127.0.0.1")).unwrap_err();
@@ -513,6 +551,7 @@ mod tests {
             command: crate::cli::Command::Serve {
                 port: None,
                 host: None,
+                idle_timeout: None,
             },
         };
         let confs = collect_configs(&cli, None, Some("127.0.0.1")).unwrap();
@@ -534,6 +573,7 @@ mod tests {
             command: crate::cli::Command::Serve {
                 port: Some("19001".into()),
                 host: None,
+                idle_timeout: None,
             },
         };
         let err = collect_configs(&cli, Some("19001"), Some("127.0.0.1")).unwrap_err();
@@ -556,6 +596,7 @@ mod tests {
             command: crate::cli::Command::Serve {
                 port: Some("19001,19002".into()),
                 host: None,
+                idle_timeout: None,
             },
         };
         let confs = collect_configs(&cli, Some("19001,19002"), Some("127.0.0.1")).unwrap();

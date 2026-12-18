@@ -186,6 +186,9 @@
                 }
               }
             }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           }
         }
       }
@@ -198,6 +201,7 @@
         "operationId": "getListing",
         "security": [],
         "summary": "One listing in full, with the schemas needed to order it",
+        "description": "`id` may also be `amazon`: the listing an Amazon order is placed on\n(a `request_quote` listing whose `buyer_note` is the product link),\nwhose real id differs per marketplace.\n",
         "parameters": [
           {
             "$ref": "#/components/parameters/ListingId"
@@ -224,6 +228,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           }
         }
       }
@@ -267,6 +274,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           }
         }
       }
@@ -385,7 +395,7 @@
         ],
         "operationId": "createOrder",
         "summary": "Place an order, optionally paying for it with merchant credits",
-        "description": "`pay: \"merchant_credits\"` settles the new order in the same request;\nthe outcome is reported in the top-level `payment` key. A redemption\nfailure does not fail the create: the order is returned pending.\n\nMetered listings accept a buyer-set `authorization_cents` (within the\nlisting's bounds) or a `spend_authorization_id`; both require\n`pay: \"merchant_credits\"` and are all-or-nothing — if credits don't\ncover them the order is cancelled and the call answers 402\n`insufficient_credits`.\n\nSend an `Idempotency-Key` to make retries safe: a retry with the same\nkey and body replays the first response (marked\n`Idempotent-Replayed: true`) instead of placing a second order.\n\nA `request_quote` listing (see `Listing.listing_type`) has no price\nyet: the order is created `awaiting_quote` with no `payment` key,\nand `pay`, `authorization_cents` or `spend_authorization_id` answer\n422 `quote_required`. Wait for the seller's quote (`quote` on the\norder), then `POST /api/v1/orders/{id}/accept_quote` (or `PATCH\n.../checkout`, which accepts on the way) and pay with credits.\n\nA listing with a `checkout_schema` (`checkout_required`, e.g. a\nshipping address) must be checked out before payment: paying first\nfails with `checkout_incomplete` (reported in `payment` here, or as\na 422 from the redeem endpoint).\n",
+        "description": "`pay: \"merchant_credits\"` settles the new order in the same request;\nthe outcome is reported in the top-level `payment` key. A redemption\nfailure does not fail the create: the order is returned pending.\n\nMetered listings accept a buyer-set `authorization_cents` (within the\nlisting's bounds) or a `spend_authorization_id`; both require\n`pay: \"merchant_credits\"` and are all-or-nothing — if credits don't\ncover them the order is cancelled and the call answers 402\n`insufficient_credits`.\n\nSend an `Idempotency-Key` to make retries safe: a retry with the same\nkey and body replays the first response (marked\n`Idempotent-Replayed: true`) instead of placing a second order.\n\nA `request_quote` listing (see `Listing.listing_type`) has no price\nyet: the order is created `awaiting_quote` with no `payment` key,\nand `pay`, `authorization_cents` or `spend_authorization_id` answer\n422 `quote_required`. Wait for the seller's quote (`quote` on the\norder), then `POST /api/v1/orders/{id}/accept_quote` (or `PATCH\n.../checkout`, which accepts on the way) and pay with credits.\n\nA listing with a `checkout_schema` (`checkout_required`, e.g. a\nshipping address) must be checked out before payment: paying first\nfails with `checkout_incomplete` (reported in `payment` here, or as\na 422 from the redeem endpoint).\n\nA developer key may carry a spend limit (set on the account's\nDeveloper keys page). An order it can't cover is not paid: `payment`\nreports `failed` with `spend_limit_reached`, and an order with an\nauthorization is cancelled with a 402 `spend_limit_reached`.\n",
         "security": [
           {
             "bearerAuth": []
@@ -426,7 +436,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "402": {
-            "description": "Credits don't cover the authorization (`insufficient_credits`)",
+            "description": "Credits don't cover the authorization (`insufficient_credits`), or the key's spend limit doesn't (`spend_limit_reached`)",
             "headers": {
               "Idempotent-Replayed": {
                 "$ref": "#/components/headers/IdempotentReplayed"
@@ -1256,7 +1266,7 @@
         ],
         "operationId": "redeemMerchantCredits",
         "summary": "Pay a pending order with merchant credits",
-        "description": "An order that is already paid answers 200 with `status: already_paid`.",
+        "description": "An order that is already paid answers 200 with `status: already_paid`.\n\nThe credits used are the ones the order's own seller takes (its\norganization's, for a seller in one). `seller_slug` may be the\nseller's slug or an organization's (`core` for Core credits);\nan unknown slug is a 404.\n\nA developer key with a spend limit pays only an order that fits in\nwhat the limit has left (all of what is due, or nothing): otherwise\n402 `spend_limit_reached`, and nothing is redeemed.\n",
         "security": [
           {
             "bearerAuth": []
@@ -1298,6 +1308,16 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "description": "The key's spend limit doesn't cover the order (`spend_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -1410,6 +1430,16 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "description": "New accounts are paused for a while (code `upstream_unavailable`). A key that already has an account still gets its token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1513,7 +1543,7 @@
         "operationId": "authorizeOAuth",
         "security": [],
         "summary": "Browser consent page (requires a logged-in session)",
-        "description": "Authorization-code flow with PKCE (`code_challenge_method=S256`\nrequired). `redirect_uri` must be a loopback address. An optional\n`nip98` parameter (a base64 NIP-98 event signing this URL without\n`nip98`) links the wallet's Nostr key to the account on approval.\n",
+        "description": "Authorization-code flow with PKCE (`code_challenge_method=S256`\nrequired). `redirect_uri` must be a loopback address (or the\naddress of an application Overpay itself hosts). An optional\n`nip98` parameter (a base64 NIP-98 event signing this URL without\n`nip98`) links the wallet's Nostr key to the account on approval.\n",
         "parameters": [
           {
             "name": "response_type",
@@ -1708,6 +1738,7 @@
           "Registration"
         ],
         "summary": "Register seller via NIP-98 Nostr auth",
+        "description": "A new account is a `pending` seller (`seller_status`) until Overpay\napproves it; until then the seller endpoints answer 403. Registering\nagain returns the same account with a new token.\n",
         "operationId": "registerSeller",
         "security": [
           {
@@ -2249,7 +2280,7 @@
             "description": "Order shipped"
           },
           "422": {
-            "description": "Missing tracking number"
+            "description": "Missing tracking number or ineligible order state"
           }
         },
         "x-overpay-audience": "seller"
@@ -2382,6 +2413,9 @@
         "responses": {
           "200": {
             "description": "Order delivered"
+          },
+          "422": {
+            "description": "Order is ineligible for delivery"
           }
         },
         "x-overpay-audience": "seller"
@@ -2415,7 +2449,7 @@
             "description": "Order cancelled"
           },
           "422": {
-            "description": "Cannot cancel (not awaiting_seller)"
+            "description": "Order must be paid and awaiting the seller"
           }
         },
         "x-overpay-audience": "seller"
@@ -2462,6 +2496,9 @@
         "responses": {
           "200": {
             "description": "Order marked failed"
+          },
+          "422": {
+            "description": "Order is ineligible for a seller failure report"
           }
         },
         "x-overpay-audience": "seller"
@@ -3081,7 +3118,7 @@
       "Cursor": {
         "name": "cursor",
         "in": "query",
-        "description": "Opaque cursor from a previous page's `next_cursor` (empty or absent for the first page).",
+        "description": "Opaque cursor from a previous page's `next_cursor` (empty or absent for the first page). Anything else is 422 `invalid_cursor`.",
         "schema": {
           "type": "string",
           "nullable": true
@@ -3193,7 +3230,25 @@
                 "$ref": "#/components/schemas/Cents"
               }
             ],
-            "description": "authorization_closed / authorization_listing_mismatch / authorization_exhausted"
+            "description": "authorization_closed / authorization_listing_mismatch / authorization_exhausted / spend_limit_reached (what the key may still spend)"
+          },
+          "spend_limit_cents": {
+            "type": "integer",
+            "description": "spend_limit_reached — the key's limit, in whole cents"
+          },
+          "spend_limit_period": {
+            "type": "string",
+            "enum": [
+              "day",
+              "total"
+            ],
+            "description": "spend_limit_reached — per UTC day, or in total"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "spend_limit_reached — when a daily limit starts again (midnight UTC); null for a total limit"
           },
           "min_authorization_cents": {
             "type": "number",
@@ -3276,6 +3331,7 @@
           "no_credits",
           "order_not_payable",
           "redemption_failed",
+          "spend_limit_reached",
           "quote_required",
           "quote_not_active",
           "checkout_invalid",
@@ -3333,11 +3389,18 @@
       },
       "CreditSource": {
         "type": "string",
-        "description": "Where a credit load came from — a paid load (purchase), a seller's mint or policy top-up (seller_grant), or an admin's grant (admin_grant).",
+        "description": "Where a credit load came from — a paid load (purchase), a seller's mint or policy top-up (seller_grant), an admin's grant (admin_grant), the welcome credit for a first confirmed email (welcome_grant), a redeemed gift card (gift_card), the first load bonus, given after a first load (first_load_bonus), what an order cost us less than its buyer paid, given back once it ships (price_difference), a little credit a member of staff added with a message (goodwill), the bonus on a Zcash load started on the NU8 page (nu8_bonus), or a thank-you on one of an account's first orders, given once it ships (thank_you).",
         "enum": [
           "purchase",
           "seller_grant",
-          "admin_grant"
+          "admin_grant",
+          "welcome_grant",
+          "gift_card",
+          "first_load_bonus",
+          "price_difference",
+          "goodwill",
+          "nu8_bonus",
+          "thank_you"
         ]
       },
       "SellerRef": {
@@ -4156,7 +4219,7 @@
                 "$ref": "#/components/schemas/ErrorCode"
               }
             ],
-            "description": "With `failed`: why (e.g. `checkout_incomplete`, `no_credits`)."
+            "description": "With `failed`: why (e.g. `checkout_incomplete`, `no_credits`, `spend_limit_reached`)."
           }
         }
       },
@@ -4528,7 +4591,7 @@
           "label": {
             "type": "string",
             "example": "Admin Credit",
-            "description": "Human-readable description: Credit Load, Seller Credit, Admin Credit, Order Payment or Refund."
+            "description": "Human-readable description: Credit Load, Seller Credit, Admin Credit, Welcome Credit, Gift Card, First Load Bonus, Order Payment or Refund."
           },
           "source": {
             "allOf": [

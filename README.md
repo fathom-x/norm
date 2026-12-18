@@ -1,7 +1,17 @@
 <h1 align="center">norm</h1>
 <p align="center">Independent coding agent: no credit card required.</p>
 
-<img width="1208" height="637" alt="norm running in a terminal, with the owallet sidebar showing wallet balances" src=".github/assets/screenshot.png" />
+<img width="1378" height="768" alt="norm's start screen: the Norm mascot, a line saying every message is a crypto micropayment through Overpay, and the owallet sidebar with core credits and the daily budget" src=".github/assets/screenshot-welcome.png" />
+
+<p align="center">
+  <img width="49%" alt="norm in a terminal: a chat where norm schedules an email check every 30 minutes, with the owallet sidebar showing credits, this chat's spend and budget" src=".github/assets/screenshot.png" />
+  <img width="49%" alt="norm's model picker listing the Overpay marketplace's models (Claude, GPT, Gemini, DeepSeek, Grok, Kimi, Llama and more) with their list price per million tokens" src=".github/assets/screenshot-models.png" />
+</p>
+
+<p align="center">
+  <img width="49%" alt="norm searching Amazon for a bitcoin miner through owallet: a table of ten ASIC miners with hashrate, power, price and rating, and points to consider before buying. The search cost $0.03" src=".github/assets/screenshot-amazon-search.png" />
+  <img width="49%" alt="norm comparing two of those miners side by side (price, hashrate, power, efficiency, noise, rating) with the running cost and trade-offs for a home setup" src=".github/assets/screenshot-compare.png" />
+</p>
 
 ---
 

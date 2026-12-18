@@ -137,6 +137,17 @@ syncs stay cheap:
   `routes/session/index.tsx`, `routes/session/sidebar.tsx`,
   `feature-plugins/sidebar/footer.tsx` — expect conflicts there on syncs.
 
+- **Project tools load with upstream's plugin package** (`Norm.PLUGIN_VERSION`,
+  used in `src/config/config.ts` and `src/config/tui.ts`): every `.opencode/`
+  dir gets `@opencode-ai/plugin` installed so its tools can import it.
+  Upstream asks npm for its own release version; norm's 0.1.x versions were
+  never published, so the install failed, the project's tools failed to
+  import, and every prompt answered "Unexpected server error" (in this repo
+  too: `.opencode/tool/` imports the package). The constant is the version of
+  `packages/plugin` (`test/norm/norm.test.ts` keeps them equal; bump it on
+  each opencode sync). And `src/tool/registry.ts` now skips a project tool
+  that fails to load, with a warning in the log, instead of failing the turn.
+
 - **apply_patch for every model** (`src/tool/registry.ts`): upstream
   offers the diff-editing `apply_patch` tool only to GPT models (instead
   of edit/write); norm offers it to all of them, with edit/write kept
@@ -308,7 +319,19 @@ Env knobs: `NORM_DISABLE=1` (turn the layer off), `OVERPAY_URL` (the
 Overpay norm uses, default `https://overpay.com`; replaces the
 `--staging`/`--dev` flags), `NORM_OWALLET_URL` (explicit owallet URL, wins
 over the derived one — ignored under `NORM_HOME`), `NORM_DEBUG=1`
-(bootstrap diagnostics on stderr), `NORM_HOME` (sandbox root, below).
+(bootstrap diagnostics on stderr), `NORM_HOME` (sandbox root, below),
+`NORM_OWALLET_IDLE_TIMEOUT` (how long a serve norm starts may sit unused
+before it exits and locks the wallet, default `30m`; `0` or `off` runs it
+until stopped).
+
+**A serve norm starts locks itself when unused** (issue 25). `owallet
+serve` is shared and outlives norm, so norm never kills it; `startServer`
+passes `--idle-timeout` (`Norm.idleTimeout()`), and the serve exits once
+no request has been seen for that long. Every open norm window polls
+`/v1/status` every 60 s, which keeps it up; after it locks, the provider's
+revive path starts it again on the next request. The flag goes only to a
+binary whose `serve --help` lists it (`Norm.serveTakesIdleTimeout`), so an
+older owallet still starts. Tests: `test/norm/norm.test.ts`.
 
 **One Overpay URL, one port per host** (`packages/core/src/norm-owallet-url.ts`,
 `NormOwalletUrl`, shared by `norm.ts` and the TUI's owallet widget so the

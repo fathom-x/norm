@@ -85,6 +85,13 @@ owallet install --claude-local
 The dashboard lives at `http://127.0.0.1:8765/wallet`. The MCP endpoint
 is `http://127.0.0.1:8765/mcp` (JSON-RPC 2.0).
 
+A running serve holds the wallet unlocked. `owallet serve --idle-timeout
+30m` makes it exit, locking the wallet, after 30 minutes with no requests
+(`90s`, `2h` and plain seconds work too). Any request counts, and so does
+a response still streaming (an open MCP session, a streamed `/v1` reply),
+so a client that polls the serve keeps it up. Without the flag a serve
+runs until it is stopped.
+
 ## Custom environments
 
 Public builds target production. To point owallet at a different backend,
