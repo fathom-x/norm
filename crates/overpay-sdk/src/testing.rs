@@ -36,6 +36,7 @@ fixtures!(
     "merchant_credits_redeem",
     "merchant_credits_show",
     "oauth_client",
+    "oauth_device_authorization",
     "oauth_metadata",
     "oauth_token",
     "orders_accept_quote",

@@ -1,0 +1,8 @@
+{
+  "device_code": "test-device-code-placeholder",
+  "user_code": "BCDF-GHJK",
+  "verification_uri": "http://www.example.com/device",
+  "verification_uri_complete": "http://www.example.com/device?code=BCDF-GHJK",
+  "expires_in": 900,
+  "interval": 5
+}

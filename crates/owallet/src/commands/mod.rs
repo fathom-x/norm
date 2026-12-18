@@ -58,8 +58,8 @@ pub enum CmdError {
     NotFound(String),
     #[error("not authorized — run `owallet authorize` to link this wallet to Overpay")]
     NotAuthorized,
-    #[error("oauth callback: {0}")]
-    OauthCallback(String),
+    #[error("sign-in: {0}")]
+    SignIn(String),
 }
 
 pub type Result<T> = std::result::Result<T, CmdError>;

@@ -65,7 +65,8 @@ owallet init
 # mint a fresh BIP-39 seed; prints the address and npub once
 owallet generate
 
-# (optional) link the wallet to your Overpay account via OAuth
+# (optional) link the wallet to your Overpay account: prints a link and a
+# code to approve from any device, then waits for the approval
 owallet authorize
 
 # run the dashboard + MCP server on http://127.0.0.1:8765
@@ -277,7 +278,7 @@ request so a conversation that never converges can't spend without bound.
 | `select [WALLET]` | Set the default wallet (interactive without arg) |
 | `export key [--format hex\|hex0x\|mnemonic] [--npub …]` | Print key material |
 | `account` | Show wallet metadata + linked Overpay account (live; auto-syncs the Zcash wallet) |
-| `authorize` | Run OAuth PKCE against Overpay; store the bearer token |
+| `authorize` | Link to Overpay with a code approved on any device (device sign-in with PKCE); store the bearer token |
 | `login` | Open a one-time Overpay web session using the stored token |
 | `list marketplace [--category --seller --cursor --limit]` | Browse listings |
 | `send --to ADDR --amount N [--asset usdc\|zec]` | Sign + broadcast a USDC (EVM) or shielded ZEC (Orchard UA) transfer |

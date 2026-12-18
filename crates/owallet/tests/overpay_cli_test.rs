@@ -13,7 +13,7 @@ use assert_cmd::Command;
 use predicates::str::contains;
 use serde_json::json;
 use tempfile::TempDir;
-use wiremock::matchers::{method, path, query_param};
+use wiremock::matchers::{body_string_contains, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const ABANDON_12: &str = "abandon abandon abandon abandon abandon abandon \
@@ -217,204 +217,64 @@ async fn account_falls_back_to_nip98_when_no_token() {
 }
 
 // ---------------------------------------------------------------------------
-// authorize (PKCE end-to-end against a fake Rails)
+// authorize (device sign-in end-to-end against a fake Rails, issue #442)
 // ---------------------------------------------------------------------------
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn authorize_drives_full_pkce_flow_against_fake_rails() {
-    let server = MockServer::start().await;
-
+/// Mount the device authorization start and the account lookup. `interval`
+/// is how often the CLI polls.
+async fn mount_device_start(server: &MockServer, interval: u64) {
     Mock::given(method("POST"))
-        .and(path("/oauth/clients"))
-        .respond_with(ResponseTemplate::new(201).set_body_json(json!({
-            "client_id": "client_test_id",
-        })))
-        .mount(&server)
-        .await;
-
-    Mock::given(method("POST"))
-        .and(path("/oauth/token"))
+        .and(path("/oauth/device_authorization"))
+        .and(body_string_contains("code_challenge_method=S256"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "access_token": "tok_test",
-            "token_type": "Bearer",
+            "device_code": "dev_code_test_0123456789",
+            "user_code": "BCDF-GHJK",
+            "verification_uri": format!("{}/device", server.uri()),
+            "verification_uri_complete": format!("{}/device?code=BCDF-GHJK", server.uri()),
+            "expires_in": 900,
+            "interval": interval,
         })))
-        .mount(&server)
+        .mount(server)
         .await;
-
     Mock::given(method("GET"))
         .and(path("/api/v1/account"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "username": "alice",
             "account_number": "1234567890123456",
         })))
-        .mount(&server)
+        .mount(server)
         .await;
-
-    let tmp = TempDir::new().unwrap();
-    let db_path = tmp.path().join("test.db");
-    let server_uri = server.uri();
-    let config = write_test_config(tmp.path(), &server_uri);
-
-    // Seed a wallet.
-    let db_path2 = db_path.clone();
-    tokio::task::spawn_blocking(move || init_and_import(&db_path2))
-        .await
-        .unwrap();
-
-    // Run the binary as a manual subprocess so we can read its stdout
-    // line by line, extract the printed authorize URL, and deliver the
-    // callback ourselves. (Real users would let the browser do this.)
-    // --config points the binary at the mock Rails; passing it as a global
-    // flag before the subcommand.
-    let mut child = std::process::Command::new(cargo_bin("owallet"))
-        .env("OWALLET_DB_PATH", &db_path)
-        .env("OWALLET_PASSWORD", "pw")
-        // Suppress any actual browser opening; on Linux the `open` crate
-        // ultimately shells out to xdg-open which we don't want to run.
-        .env("BROWSER", "/bin/true")
-        .arg("--config")
-        .arg(&config)
-        .arg("authorize")
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-
-    // Read stdout until we see the printed http(s) URL.
-    let stdout = child.stdout.take().unwrap();
-    let mut reader = BufReader::new(stdout);
-    let mut accum = String::new();
-    let mut auth_url: Option<String> = None;
-    // Generous: in a debug build, init + unlock (PBKDF2) for several tests
-    // running in parallel can take well over 20s before the URL prints. The
-    // deadline only bounds how long a *failing* test takes to report.
-    let deadline = std::time::Instant::now() + Duration::from_secs(180);
-    while std::time::Instant::now() < deadline {
-        let mut line = String::new();
-        let n = tokio::task::block_in_place(|| reader.read_line(&mut line)).unwrap_or(0);
-        if n == 0 {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            continue;
-        }
-        accum.push_str(&line);
-        let trimmed = line.trim();
-        if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-            auth_url = Some(trimmed.to_string());
-            break;
-        }
-    }
-    let auth_url =
-        auth_url.unwrap_or_else(|| panic!("authorize URL not printed; stdout so far:\n{accum}"));
-
-    let parsed = url::Url::parse(&auth_url).unwrap();
-    let pairs: std::collections::HashMap<_, _> = parsed.query_pairs().into_owned().collect();
-    let state = pairs.get("state").cloned().expect("state in URL");
-    let redirect_uri = pairs
-        .get("redirect_uri")
-        .cloned()
-        .expect("redirect_uri in URL");
-
-    // Deliver the callback to the binary's local server.
-    let cb = url::Url::parse_with_params(
-        &redirect_uri,
-        &[("code", "THE_CODE"), ("state", state.as_str())],
-    )
-    .unwrap();
-    let resp = reqwest::Client::new()
-        .get(cb.as_str())
-        .send()
-        .await
-        .unwrap();
-    assert!(
-        resp.status().is_success(),
-        "callback responded {}",
-        resp.status()
-    );
-
-    // Drain the rest of stdout while the process exits.
-    let mut remaining = String::new();
-    tokio::task::block_in_place(|| {
-        let _ = reader.read_to_string(&mut remaining);
-    });
-    accum.push_str(&remaining);
-
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "binary failed.\nstdout:\n{accum}\nstderr:\n{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let full_stdout = format!("{accum}{}", String::from_utf8_lossy(&output.stdout));
-    assert!(full_stdout.contains("Authorized"), "stdout: {full_stdout}");
-    assert!(full_stdout.contains("alice"), "stdout: {full_stdout}");
-
-    // Confirm the token landed in the DB.
-    let host = server_uri.trim_end_matches('/').to_string();
-    let mut db = owallet_db::Database::open(&db_path).unwrap();
-    assert!(db.unlock("pw").unwrap());
-    let npub = db.read_default_npub().unwrap().unwrap();
-    let token = db.read_token(&npub, &host).unwrap();
-    assert_eq!(token.as_deref(), Some("tok_test"));
 }
 
-/// Remote login (e.g. over SSH): the browser runs on another machine, so its
-/// redirect to 127.0.0.1 never reaches this one. The user pastes the address
-/// the browser landed on into the terminal instead, and the login completes
-/// without the loopback callback ever being hit.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn authorize_completes_from_a_pasted_callback_address() {
-    use std::io::Write;
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/oauth/clients"))
-        .respond_with(
-            ResponseTemplate::new(201).set_body_json(json!({"client_id": "client_test_id"})),
-        )
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/oauth/token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "access_token": "tok_pasted", "token_type": "Bearer",
-        })))
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/api/v1/account"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"username": "alice"})))
-        .mount(&server)
-        .await;
-
-    let tmp = TempDir::new().unwrap();
-    let db_path = tmp.path().join("test.db");
-    let server_uri = server.uri();
-    let config = write_test_config(tmp.path(), &server_uri);
-    let db_path2 = db_path.clone();
-    tokio::task::spawn_blocking(move || init_and_import(&db_path2))
-        .await
-        .unwrap();
-
+/// Start `owallet authorize` against the mock and read stdout until the
+/// sign-in code is printed. Returns the child, the reader and what it read.
+async fn start_authorize(
+    db_path: &Path,
+    config: &Path,
+) -> (
+    std::process::Child,
+    BufReader<std::process::ChildStdout>,
+    String,
+) {
     let mut child = std::process::Command::new(cargo_bin("owallet"))
-        .env("OWALLET_DB_PATH", &db_path)
+        .env("OWALLET_DB_PATH", db_path)
         .env("OWALLET_PASSWORD", "pw")
+        // Suppress any actual browser opening.
         .env("BROWSER", "/bin/true")
         .arg("--config")
-        .arg(&config)
+        .arg(config)
         .arg("authorize")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-
     let mut reader = BufReader::new(child.stdout.take().unwrap());
     let mut accum = String::new();
-    let mut auth_url = None;
     // Generous: in a debug build, init + unlock (PBKDF2) for several tests
-    // running in parallel can take well over 20s before the URL prints. The
-    // deadline only bounds how long a *failing* test takes to report.
+    // running in parallel can take well over 20s before the link prints.
     let deadline = std::time::Instant::now() + Duration::from_secs(180);
-    while std::time::Instant::now() < deadline {
+    while std::time::Instant::now() < deadline && !accum.contains("BCDF-GHJK.") {
         let mut line = String::new();
         let n = tokio::task::block_in_place(|| reader.read_line(&mut line)).unwrap_or(0);
         if n == 0 {
@@ -422,26 +282,123 @@ async fn authorize_completes_from_a_pasted_callback_address() {
             continue;
         }
         accum.push_str(&line);
-        let trimmed = line.trim();
-        if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-            auth_url = Some(trimmed.to_string());
-            break;
-        }
     }
-    let auth_url = auth_url.unwrap_or_else(|| panic!("authorize URL not printed:\n{accum}"));
-    let pairs: std::collections::HashMap<_, _> = url::Url::parse(&auth_url)
-        .unwrap()
-        .query_pairs()
-        .into_owned()
-        .collect();
-    let state = pairs.get("state").cloned().unwrap();
-    let redirect_uri = pairs.get("redirect_uri").cloned().unwrap();
+    assert!(
+        accum.contains("/device?code=BCDF-GHJK"),
+        "link not printed; stdout so far:\n{accum}"
+    );
+    (child, reader, accum)
+}
 
-    // A wrong-attempt paste first: must be refused without ending the login.
+fn stored_token(db_path: &Path, server_uri: &str) -> Option<String> {
+    let host = server_uri.trim_end_matches('/').to_string();
+    let mut db = owallet_db::Database::open(db_path).unwrap();
+    assert!(db.unlock("pw").unwrap());
+    let npub = db.read_default_npub().unwrap().unwrap();
+    db.read_token(&npub, &host).unwrap()
+}
+
+/// The person approves on overpay.com from another device: polling picks
+/// the approval up with nothing typed here and nothing listening locally.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn authorize_finishes_by_polling_after_approval() {
+    let server = MockServer::start().await;
+    mount_device_start(&server, 1).await;
+    // Not decided yet on the first poll, approved on the next.
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("device_code=dev_code_test_0123456789"))
+        .respond_with(
+            ResponseTemplate::new(400).set_body_json(json!({"error": "authorization_pending"})),
+        )
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("device_code=dev_code_test_0123456789"))
+        .and(body_string_contains("code_verifier="))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "tok_test", "token_type": "Bearer",
+        })))
+        .with_priority(2)
+        .mount(&server)
+        .await;
+
+    let tmp = TempDir::new().unwrap();
+    let db_path = tmp.path().join("test.db");
+    let server_uri = server.uri();
+    let config = write_test_config(tmp.path(), &server_uri);
+    let db_path2 = db_path.clone();
+    tokio::task::spawn_blocking(move || init_and_import(&db_path2))
+        .await
+        .unwrap();
+
+    let (child, mut reader, mut accum) = start_authorize(&db_path, &config).await;
+    let mut rest = String::new();
+    tokio::task::block_in_place(|| {
+        let _ = reader.read_to_string(&mut rest);
+    });
+    accum.push_str(&rest);
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "binary failed.\nstdout:\n{accum}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(accum.contains("Authorized"), "stdout: {accum}");
+    assert!(accum.contains("alice"), "stdout: {accum}");
+    assert_eq!(
+        stored_token(&db_path, &server_uri).as_deref(),
+        Some("tok_test")
+    );
+}
+
+/// When polling can't hear the approval, the person pastes the code the
+/// approval page shows. A wrong paste is refused without ending the
+/// sign-in; the right one finishes it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn authorize_completes_from_a_pasted_code() {
+    use std::io::Write;
+    let server = MockServer::start().await;
+    // Poll rarely, so the paste is what finishes it.
+    mount_device_start(&server, 600).await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_string_contains("code=THE_PASTED_CODE_0123456789"))
+        .and(body_string_contains(
+            "redirect_uri=urn%3Aietf%3Awg%3Aoauth%3A2.0%3Aoob",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "tok_pasted", "token_type": "Bearer",
+        })))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({"error": "invalid_grant"})))
+        .with_priority(5)
+        .mount(&server)
+        .await;
+
+    let tmp = TempDir::new().unwrap();
+    let db_path = tmp.path().join("test.db");
+    let server_uri = server.uri();
+    let config = write_test_config(tmp.path(), &server_uri);
+    let db_path2 = db_path.clone();
+    tokio::task::spawn_blocking(move || init_and_import(&db_path2))
+        .await
+        .unwrap();
+
+    let (mut child, mut reader, mut accum) = start_authorize(&db_path, &config).await;
     let mut stdin = child.stdin.take().unwrap();
-    writeln!(stdin, "{redirect_uri}?code=NOPE&state=some-other-attempt").unwrap();
-    // Then the real one, exactly as a browser address bar shows it.
-    writeln!(stdin, "{redirect_uri}?code=THE_CODE&state={state}").unwrap();
+    writeln!(stdin, "A_WRONG_CODE_FROM_ELSEWHERE").unwrap();
+    stdin.flush().unwrap();
+    // Give the wrong one time to be refused before the right one arrives.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    writeln!(stdin, "THE_PASTED_CODE_0123456789").unwrap();
     stdin.flush().unwrap();
 
     let mut rest = String::new();
@@ -456,17 +413,9 @@ async fn authorize_completes_from_a_pasted_callback_address() {
         "failed.\nstdout:\n{accum}\nstderr:\n{stderr}"
     );
     assert!(accum.contains("Authorized"), "stdout: {accum}");
-    assert!(
-        stderr.contains("different login attempt"),
-        "stderr: {stderr}"
-    );
-
-    let host = server_uri.trim_end_matches('/').to_string();
-    let mut db = owallet_db::Database::open(&db_path).unwrap();
-    assert!(db.unlock("pw").unwrap());
-    let npub = db.read_default_npub().unwrap().unwrap();
+    assert!(stderr.contains("That code didn't work"), "stderr: {stderr}");
     assert_eq!(
-        db.read_token(&npub, &host).unwrap().as_deref(),
+        stored_token(&db_path, &server_uri).as_deref(),
         Some("tok_pasted")
     );
 }
