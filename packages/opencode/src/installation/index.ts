@@ -187,11 +187,13 @@ const layer: Layer.Layer<Service, never, HttpClient.HttpClient | AppProcess.Serv
         }
       }),
       method: Effect.fn("Installation.method")(function* () {
+        if (process.execPath.includes(path.join(".norman", "bin"))) return "curl" as Method
+        // An install from before the rename (issue 97); the installer moves it.
         if (process.execPath.includes(path.join(".norm", "bin"))) return "curl" as Method
-        // A NORM_HOME sandbox is a curl install too — the installer put the
-        // binary in <NORM_HOME>/bin, and inherits NORM_HOME on the way back
+        // A NORMAN_HOME sandbox is a curl install too — the installer put the
+        // binary in <NORMAN_HOME>/bin, and inherits NORMAN_HOME on the way back
         // out, so `upgrade` replaces the sandbox's copy and nothing else.
-        if (process.env["NORM_HOME"] && process.execPath.startsWith(path.resolve(process.env["NORM_HOME"])))
+        if (process.env["NORMAN_HOME"] && process.execPath.startsWith(path.resolve(process.env["NORMAN_HOME"])))
           return "curl" as Method
         if (process.execPath.includes(path.join(".opencode", "bin"))) return "curl" as Method
         if (process.execPath.includes(path.join(".local", "bin"))) return "curl" as Method
@@ -282,7 +284,7 @@ const layer: Layer.Layer<Service, never, HttpClient.HttpClient | AppProcess.Serv
         )
         const data = yield* HttpClientResponse.schemaBodyJson(GitHubReleaseList)(response)
         const tag = data.find((release) => /^v\d/.test(release.tag_name))?.tag_name
-        if (!tag) return yield* Effect.die(new Error("no norm release found in fathom-x/norm"))
+        if (!tag) return yield* Effect.die(new Error("no Norman release found in fathom-x/norm"))
         return tag.replace(/^v/, "")
       }, Effect.orDie),
       upgrade: Effect.fn("Installation.upgrade")(function* (m: Method, target: string) {
@@ -302,7 +304,7 @@ const layer: Layer.Layer<Service, never, HttpClient.HttpClient | AppProcess.Serv
           case "choco":
             return yield* new UpgradeFailedError({
               stderr:
-                `norm is not distributed through ${m}. Re-run the installer to upgrade:\n` +
+                `Norman is not distributed through ${m}. Re-run the installer to upgrade:\n` +
                 `  curl -fsSL https://raw.githubusercontent.com/fathom-x/norm/main/install | bash`,
             })
           default:

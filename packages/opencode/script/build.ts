@@ -113,10 +113,10 @@ const allTargets: {
   },
 ]
 
-// norm: NORM_BUILD_TARGETS="linux-x64,darwin-arm64" restricts a release
+// norm: NORMAN_BUILD_TARGETS="linux-x64,darwin-arm64" restricts a release
 // build to the named targets (keys are the asset suffix: os-arch plus
 // -musl/-baseline when set). Unset builds everything, same as upstream.
-const normTargetFilter = (process.env["NORM_BUILD_TARGETS"] ?? "")
+const normTargetFilter = (process.env["NORMAN_BUILD_TARGETS"] ?? process.env["NORM_BUILD_TARGETS"] ?? "")
   .split(",")
   .map((entry) => entry.trim())
   .filter(Boolean)
@@ -159,19 +159,21 @@ if (!skipInstall) {
   await $`bun install --no-save --os="*" --cpu="*" @parcel/watcher@${pkg.dependencies["@parcel/watcher"]}`
   await $`bun install --no-save --os="*" --cpu="*" @ff-labs/fff-bun@${pkg.dependencies["@ff-labs/fff-bun"]}`
 }
-// norm fork: release artifacts are norm-<target> archives containing a
-// `norm` binary, uploaded to fathom-x/norm releases on bare v* tags.
-const APP = "norm"
+// Norman fork: release artifacts are norman-<target> archives containing a
+// `norman` binary, uploaded to fathom-x/norm releases on bare v* tags.
+// (Before the rename, issue 97, they were norm-<target> with a `norm` binary;
+// the installer still reads those for older versions.)
+const APP = "norman"
 
 // norm fork: whether a build lets users choose the Overpay with OVERPAY_URL
 // (NormOwalletUrl.switchingEnabled). Off pins the binary to overpay.com.
 // Decided per target so platforms can differ later; for now one value for
-// every target, from NORM_OVERPAY_URL=on|off (default on).
+// every target, from NORMAN_OVERPAY_URL=on|off (default on).
 function overpayUrlEnabled(_item: (typeof allTargets)[number]): boolean {
-  const value = (process.env["NORM_OVERPAY_URL"] ?? "on").trim().toLowerCase()
+  const value = (process.env["NORMAN_OVERPAY_URL"] ?? process.env["NORM_OVERPAY_URL"] ?? "on").trim().toLowerCase()
   if (value === "on") return true
   if (value === "off") return false
-  throw new Error(`NORM_OVERPAY_URL must be "on" or "off", got "${value}"`)
+  throw new Error(`NORMAN_OVERPAY_URL must be "on" or "off", got "${value}"`)
 }
 
 for (const item of targets) {
@@ -207,8 +209,8 @@ for (const item of targets) {
       autoloadTsconfig: true,
       autoloadPackageJson: true,
       target: name.replace(APP, "bun") as any,
-      outfile: `dist/${name}/bin/norm`,
-      execArgv: [`--user-agent=norm/${Script.version}`, "--use-system-ca", "--"],
+      outfile: `dist/${name}/bin/${APP}`,
+      execArgv: [`--user-agent=norman/${Script.version}`, "--use-system-ca", "--"],
       windows: {},
     },
     files: {
@@ -228,7 +230,7 @@ for (const item of targets) {
       OTUI_TREE_SITTER_WORKER_PATH: bunfsRoot + treeSitterWorkerPath,
       OPENCODE_WORKER_PATH: workerPath,
       OPENCODE_CHANNEL: `'${Script.channel}'`,
-      NORM_OVERPAY_URL_ENABLED: JSON.stringify(overpayUrlEnabled(item)),
+      NORMAN_OVERPAY_URL_ENABLED: JSON.stringify(overpayUrlEnabled(item)),
       OPENCODE_LIBC: item.os === "linux" ? `'${item.abi ?? "glibc"}'` : "",
       ...(item.os === "linux" ? { "process.env.OPENTUI_LIBC": JSON.stringify(item.abi ?? "glibc") } : {}),
     },
@@ -236,7 +238,7 @@ for (const item of targets) {
 
   // Smoke test: only run if binary is for current platform
   if (item.os === process.platform && item.arch === process.arch && !item.abi) {
-    const binaryPath = `dist/${name}/bin/norm`
+    const binaryPath = `dist/${name}/bin/${APP}`
     console.log(`Running smoke test: ${binaryPath} --version`)
     try {
       const versionOutput = await $`${binaryPath} --version`.text()

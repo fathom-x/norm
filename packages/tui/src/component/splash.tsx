@@ -35,7 +35,7 @@ export function Splash(props: { mode: "dark" | "light" }) {
         </box>
         <box paddingTop={1} gap={1}>
           <text fg={text()}>
-            <b>Norm Code</b>
+            <b>Norman Code</b>
             <span style={{ fg: muted() }}> {version}</span>
           </text>
           <box flexDirection="row" gap={1}>

@@ -1,9 +1,9 @@
 ---
 name: norm-test
-description: Test norm changes yourself instead of asking a human — drive norm headlessly with `norm run --format json`, resume sessions step by step, read/set budgets and owallet state from the CLI, and capture the TUI as plain text when a visual check is unavoidable. Use whenever you changed norm (the opencode fork or its norm layer) and need to see it work, or are about to ask the user to "try it in norm".
+description: Test Norman changes yourself instead of asking a human — drive Norman headlessly with `norman run --format json`, resume sessions step by step, read/set budgets and owallet state from the CLI, and capture the TUI as plain text when a visual check is unavoidable. Use whenever you changed Norman (the opencode fork or its Norman layer) and need to see it work, or are about to ask the user to "try it in Norman".
 ---
 
-# Testing norm as an agent
+# Testing Norman as an agent
 
 The fullscreen TUI is the wrong tool for an agent: it needs a terminal, and
 its redraws flood your context. Almost everything is reachable from plain CLI
@@ -21,14 +21,14 @@ ss -ltn                                                     # ports in use
 ```
 
 - Work in your own git worktree, never in someone else's checkout.
-- Run every norm command under a `NORM_HOME` sandbox (absolute path) so
+- Run every Norman command under a `NORMAN_HOME` sandbox (absolute path) so
   auth, sessions, budgets, the wallet DB **and the owallet serve port** are
   yours alone. The port is derived from the path (8800–9799):
-  `norm debug norm | jq .owallet.url` shows it — if it collides with
-  something in `ss -ltn`, pick a different `NORM_HOME` path.
+  `norman debug norman | jq .owallet.url` shows it — if it collides with
+  something in `ss -ltn`, pick a different `NORMAN_HOME` path.
 - Never use port 8765 or 9800–10799 (the real wallet's serves, per Overpay
   host), and don't export
-  `NORM_OWALLET_URL` / `OWALLET_*` (a sandbox ignores them anyway, with a
+  `NORMAN_OWALLET_URL` / `OWALLET_*` (a sandbox ignores them anyway, with a
   stderr notice).
 - tmux: always a private socket (`tmux -S <scratch>/tmux.sock`), never the
   user's default server.
@@ -39,39 +39,39 @@ ss -ltn                                                     # ports in use
 (`bun dev` cds into `packages/opencode`, so sessions land in the wrong project):
 
 ```bash
-export NORM_HOME=<abs path>/norm-home      # e.g. under your scratchpad
+export NORMAN_HOME=<abs path>/norm-home      # e.g. under your scratchpad
 N=<worktree>/scripts/norm-dev
 cd <some project dir>
-$N debug norm                               # norm-layer health, JSON (read-only)
-$N debug norm --bootstrap                   # same, after starting serve + minting a key
+$N debug norman                               # norm-layer health, JSON (read-only)
+$N debug norman --bootstrap                   # same, after starting serve + minting a key
 ```
 
-`norm run` reads stdin when it isn't a terminal, so give it `</dev/null` in
+`norman run` reads stdin when it isn't a terminal, so give it `</dev/null` in
 scripts where stdin might be an open pipe.
 
 ### The default: a fake owallet (no wallet, no money)
 
-Agents mostly change norm, not owallet — test against
+Agents mostly change Norman, not owallet — test against
 `scripts/fake-owallet` (`packages/opencode/script/fake-owallet.ts`). It
-prepares the sandbox (a fake provider key, a placeholder wallet DB so norm
+prepares the sandbox (a fake provider key, a placeholder wallet DB so Norman
 never runs real wallet setup) and serves owallet's endpoints on the sandbox's
-port. norm's own layer runs for real: bootstrap, key check, budget headers,
+port. Norman's own layer runs for real: bootstrap, key check, budget headers,
 real-spend cost display, sidebar. Staging spends real money, so prefer this.
 
 ```bash
-export NORM_HOME=<abs path>/norm-home
-<worktree>/scripts/fake-owallet </dev/null > fake.json &   # refuses without NORM_HOME; prints its URL
+export NORMAN_HOME=<abs path>/norm-home
+<worktree>/scripts/fake-owallet </dev/null > fake.json &   # refuses without NORMAN_HOME; prints its URL
 F=$(jq -r .fake_owallet fake.json)
 $N run --format json "hello" </dev/null            # -> "echo: hello", cost = charged_cents (default 1¢)
 
-# Script the next agent replies (norm's title/compaction calls never consume them):
+# Script the next agent replies (Norman's title/compaction calls never consume them):
 curl -s -X POST $F/_fake/replies -d '[{"tool":{"name":"question","args":{…}}},
   {"text":"Bought 50 credits.","charged_cents":3,"wallet_spent_cents":50}]'
 # …or inline in the message:
 $N run --format json '<<fake {"text":"pricey","charged_cents":20}>>' </dev/null
 # Error replies: {"error":{"status":402,"code":"…","message":"…"}}
 
-curl -s $F/_fake/requests | jq '.[] | {housekeeping, headers}'   # what norm sent
+curl -s $F/_fake/requests | jq '.[] | {housekeeping, headers}'   # what Norman sent
 curl -s $F/_fake/state; curl -s -X POST $F/_fake/reset
 ```
 
@@ -81,18 +81,18 @@ at $0 (`budget_exhausted`), per-message limit and remaining budget
 default $10). `/v1/status` reports fake balances and today's spend, so the
 sidebar renders. The TUI asks for the wallet password whenever a wallet DB
 exists. With the fake, set `OWALLET_PASSWORD=fake`: nothing gets unlocked, and
-the fake's high version means norm never restarts it.
+the fake's high version means Norman never restarts it.
 
 What it doesn't test: owallet itself, i.e. real orders, marketplace tools,
 OpenRouter. For those, use a linked wallet (see "Needs a human").
 
-`debug norm` answers "why doesn't the overpay provider work": `owallet.binary`,
+`debug norman` answers "why doesn't the overpay provider work": `owallet.binary`,
 `db_exists`, `password_set`, `serve_reachable`/`serve_version`,
 `overpay_authorized`, `provider_key.fingerprint`, `/v1/status` (`status`,
-incl. `key_can_spend`), and the marketplace `models`. `NORM_DEBUG=1` adds
+incl. `key_can_spend`), and the marketplace `models`. `NORMAN_DEBUG=1` adds
 bootstrap diagnostics on stderr.
 
-## 2. Drive conversations step by step — `norm run`
+## 2. Drive conversations step by step — `norman run`
 
 One turn per invocation; it exits when the turn is done. Resume with `-s`.
 If the turn left a scheduled wakeup, monitor or background command pending,
@@ -184,7 +184,7 @@ For components prefer tests with opentui's test renderer
 
 ```bash
 T="tmux -S $SCRATCH/tmux.sock"
-$T new-session -d -s norm -x 160 -y 40 "cd <project> && NORM_HOME=$NORM_HOME OWALLET_PASSWORD=fake OPENCODE_DISABLE_AUTOUPDATE=1 $N"
+$T new-session -d -s norm -x 160 -y 40 "cd <project> && NORMAN_HOME=$NORMAN_HOME OWALLET_PASSWORD=fake OPENCODE_DISABLE_AUTOUPDATE=1 $N"
 sleep 20; $T capture-pane -pt norm | sed 's/[[:space:]]*$//' | grep -v '^$'
 $T send-keys -t norm '/budget' ; sleep 1; $T send-keys -t norm Enter; sleep 2
 $T capture-pane -pt norm | sed 's/[[:space:]]*$//' | grep -v '^$'
@@ -202,12 +202,12 @@ shows the sidebar (owallet balances, "this chat $spent / $budget").
   Only needed to test against the *real* owallet/Overpay (the fake owallet
   above covers norm-side changes). Real overpay turns need a linked wallet
   and spend real money, staging included. Ask the user once for a long-lived, linked
-  agent sandbox (they run `NORM_HOME=<path> norm` interactively and complete
-  the browser step), then reuse that `NORM_HOME` — don't use the user's own
+  agent sandbox (they run `NORMAN_HOME=<path> norman` interactively and complete
+  the browser step), then reuse that `NORMAN_HOME` — don't use the user's own
   sandboxes or their real wallet without being told to.
-- Spending real money beyond the sandbox's budget, prod (`NORM_OWALLET_ENV=prod`) purchases.
+- Spending real money beyond the sandbox's budget, prod (`NORMAN_OWALLET_ENV=prod`) purchases.
 - Judging look-and-feel the plain-text capture can't show (colors, alignment).
 
 Without a linked wallet, the fake owallet covers completions, spend and
-budgets. Everything else (config, `debug norm`, session plumbing, error paths)
+budgets. Everything else (config, `debug norman`, session plumbing, error paths)
 needs no owallet at all.

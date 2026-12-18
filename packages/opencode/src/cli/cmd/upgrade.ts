@@ -9,7 +9,7 @@ export const UpgradeCommand = {
   // norm: `update` is the same command — half of muscle memory types one,
   // half the other (yargs aliases share the builder and handler).
   aliases: ["update"],
-  describe: "upgrade norm to the latest or a specific version",
+  describe: "upgrade Norman to the latest or a specific version",
   builder: (yargs: Argv) => {
     return yargs
       .positional("target", {
@@ -55,13 +55,13 @@ export const UpgradeCommand = {
     // owallet step) can safely skip the whole run.
     const normCurrent = InstallationVersion === target
     if (normCurrent && method !== "curl") {
-      prompts.log.warn(`norm upgrade skipped: ${target} is already installed`)
+      prompts.log.warn(`norman upgrade skipped: ${target} is already installed`)
       prompts.outro("Done")
       return
     }
 
     if (normCurrent) {
-      prompts.log.info(`norm ${target} is already installed — checking owallet`)
+      prompts.log.info(`Norman ${target} is already installed — checking owallet`)
     } else {
       prompts.log.info(`From ${InstallationVersion} → ${target}`)
     }

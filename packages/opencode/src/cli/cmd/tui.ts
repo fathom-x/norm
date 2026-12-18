@@ -72,7 +72,7 @@ export function resolveThreadDirectory(project?: string, envPWD = process.env.PW
 
 export const TuiThreadCommand = cmd({
   command: "$0 [project]",
-  describe: "start the norm tui",
+  describe: "start the Norman TUI",
   builder: (yargs) =>
     withNetworkOptions(yargs)
       .positional("project", {
@@ -234,7 +234,7 @@ export const TuiThreadCommand = cmd({
       // seconds with nothing on screen; say so, then erase the line before
       // anything else is printed so it leaves no trace.
       const notice = process.stderr.isTTY
-      if (notice) UI.print(UI.Style.TEXT_DIM + "Starting norm…" + UI.Style.TEXT_NORMAL)
+      if (notice) UI.print(UI.Style.TEXT_DIM + "Starting Norman…" + UI.Style.TEXT_NORMAL)
       const clear = () => {
         if (notice) process.stderr.write("\r\x1b[2K")
       }

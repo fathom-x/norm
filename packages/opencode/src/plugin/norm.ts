@@ -20,7 +20,7 @@ export async function NormOwalletPlugin(input: PluginInput): Promise<Hooks> {
   // reconnect its tools, whose MCP session died with the old process.
   OwalletRevive.onRevive(input.directory, () => {
     void input.client.tui
-      .showToast({ body: { message: "owallet had stopped. norm restarted it.", variant: "info" } })
+      .showToast({ body: { message: "owallet had stopped. Norman restarted it.", variant: "info" } })
       .catch(() => {})
     void input.client.mcp.connect({ path: { name: Norm.MCP_NAME } }).catch(() => {})
   })

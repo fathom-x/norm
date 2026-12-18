@@ -194,7 +194,7 @@ function build(input: SplashWriterInput, kind: "entry" | "exit", ctx: Scrollback
       })
     }
 
-    push(lines, body_left, top, "Norm", right, undefined, TextAttributes.BOLD)
+    push(lines, body_left, top, "Norman", right, undefined, TextAttributes.BOLD)
     if (input.detail) {
       push(
         lines,
@@ -234,7 +234,7 @@ function build(input: SplashWriterInput, kind: "entry" | "exit", ctx: Scrollback
       lines,
       body_left + label.length,
       top + 1,
-      `norm --mini -s ${meta.session_id}`,
+      `norman --mini -s ${meta.session_id}`,
       right,
       undefined,
       TextAttributes.BOLD,

@@ -6,7 +6,7 @@ import { ServerAuth } from "@/server/auth"
 
 export const AttachCommand = cmd({
   command: "attach <url>",
-  describe: "attach to a running norm server",
+  describe: "attach to a running Norman server",
   builder: (yargs) =>
     yargs
       .positional("url", {

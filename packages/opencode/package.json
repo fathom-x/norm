@@ -16,7 +16,7 @@
     "dev:temporary": "bun run --conditions=browser ./src/temporary.ts"
   },
   "bin": {
-    "norm": "./bin/norm"
+    "norman": "./bin/norman"
   },
   "exports": {
     "./*": "./src/*.ts"

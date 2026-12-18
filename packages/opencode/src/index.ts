@@ -1,3 +1,5 @@
+// Norman: NORMAN_* and legacy NORM_* environment names, before anything reads the environment.
+import "@opencode-ai/core/norm-env"
 import yargs from "yargs"
 import { hideBin } from "yargs/helpers"
 import { RunCommand } from "./cli/cmd/run"
@@ -35,7 +37,7 @@ const args = hideBin(process.argv)
 
 function show(out: string) {
   const text = out.trimStart()
-  if (!text.startsWith("norm ")) {
+  if (!text.startsWith("norman ")) {
     process.stderr.write(UI.logo() + EOL + EOL)
     process.stderr.write(text + EOL)
     return
@@ -45,7 +47,7 @@ function show(out: string) {
 
 const cli = yargs(args)
   .parserConfiguration({ "populate--": true })
-  .scriptName("norm")
+  .scriptName("norman")
   .wrap(100)
   .help("help", "show help")
   .alias("help", "h")

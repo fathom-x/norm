@@ -1,7 +1,7 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode acp --help 1`] = `
-"norm acp
+"norman acp
 
 start ACP (Agent Client Protocol) server
 
@@ -22,16 +22,16 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode mcp --help 1`] = `
-"norm mcp
+"norman mcp
 
 manage MCP (Model Context Protocol) servers
 
 Commands:
-  norm mcp add [name]     add an MCP server
-  norm mcp list           list MCP servers and their status                            [aliases: ls]
-  norm mcp auth [name]    authenticate with an OAuth-enabled MCP server
-  norm mcp logout [name]  remove OAuth credentials for an MCP server
-  norm mcp debug <name>   debug OAuth connection for an MCP server
+  norman mcp add [name]     add an MCP server
+  norman mcp list           list MCP servers and their status                          [aliases: ls]
+  norman mcp auth [name]    authenticate with an OAuth-enabled MCP server
+  norman mcp logout [name]  remove OAuth credentials for an MCP server
+  norman mcp debug <name>   debug OAuth connection for an MCP server
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -42,9 +42,9 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode attach --help 1`] = `
-"norm attach <url>
+"norman attach <url>
 
-attach to a running opencode server
+attach to a running Norman server
 
 Positionals:
   url  http://localhost:4096                                                     [string] [required]
@@ -68,9 +68,9 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode run --help 1`] = `
-"norm run [message..]
+"norman run [message..]
 
-run opencode with a message
+run Norman with a message
 
 Positionals:
   message  message to send                                                     [array] [default: []]
@@ -92,7 +92,7 @@ Options:
                                           [string] [choices: "default", "json"] [default: "default"]
   -f, --file         file(s) to attach to message                                            [array]
       --title        title for the session (uses truncated prompt if no value provided)     [string]
-      --attach       attach to a running opencode server (e.g., http://localhost:4096)      [string]
+      --attach       attach to a running Norman server (e.g., http://localhost:4096)        [string]
   -p, --password     basic auth password (defaults to OPENCODE_SERVER_PASSWORD)             [string]
   -u, --username     basic auth username (defaults to OPENCODE_SERVER_USERNAME or 'opencode')
                                                                                             [string]
@@ -104,28 +104,37 @@ Options:
       --thinking     show thinking blocks                                                  [boolean]
   -i, --interactive  run in direct interactive split-footer mode          [boolean] [default: false]
       --auto         auto-approve permissions that are not explicitly denied (dangerous!)
-                                                                          [boolean] [default: false]"
+                                                                          [boolean] [default: false]
+      --wait         keep running while a scheduled wakeup, monitor or background command is pending
+                     (--no-wait exits when the turn ends)                  [boolean] [default: true]
+      --ask          let the agent ask questions: each is printed (a \`question\` event with --format
+                     json) and the run stops with exit code 3 until it is answered with --answer
+                                                                          [boolean] [default: false]
+      --answer       answer a question (repeat once per question, in order): an option label, custom
+                     text, or a JSON array of labels for multi-select. Answers the session's pending
+                     question, else questions asked during this run. Implies --ask           [array]"
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode debug --help 1`] = `
-"norm debug
+"norman debug
 
 debugging and troubleshooting tools
 
 Commands:
-  norm debug config        show resolved configuration
-  norm debug lsp           LSP debugging utilities
-  norm debug rg            ripgrep debugging utilities
-  norm debug file          file system debugging utilities
-  norm debug scrap         list all known projects
-  norm debug skill         list all available skills
-  norm debug snapshot      snapshot debugging utilities
-  norm debug startup       print startup timing
-  norm debug agent <name>  show agent configuration details
-  norm debug v2            debug v2 catalog and built-in plugins
-  norm debug info          show debug information
-  norm debug paths         show global paths (data, config, cache, state)
-  norm debug wait          wait indefinitely (for debugging)
+  norman debug config        show resolved configuration
+  norman debug lsp           LSP debugging utilities
+  norman debug rg            ripgrep debugging utilities
+  norman debug file          file system debugging utilities
+  norman debug scrap         list all known projects
+  norman debug skill         list all available skills
+  norman debug snapshot      snapshot debugging utilities
+  norman debug startup       print startup timing
+  norman debug agent <name>  show agent configuration details
+  norman debug v2            debug v2 catalog and built-in plugins
+  norman debug norman        show Norman's owallet/Overpay state as JSON             [aliases: norm]
+  norman debug info          show debug information
+  norman debug paths         show global paths (data, config, cache, state)
+  norman debug wait          wait indefinitely (for debugging)
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -136,14 +145,14 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode providers --help 1`] = `
-"norm providers
+"norman providers
 
 manage AI providers and credentials
 
 Commands:
-  norm providers list               list providers and credentials                     [aliases: ls]
-  norm providers login [url]        log in to a provider
-  norm providers logout [provider]  log out from a configured provider
+  norman providers list               list providers and credentials                   [aliases: ls]
+  norman providers login [url]        log in to a provider
+  norman providers logout [provider]  log out from a configured provider
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -154,13 +163,13 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode agent --help 1`] = `
-"norm agent
+"norman agent
 
 manage agents
 
 Commands:
-  norm agent create  create a new agent
-  norm agent list    list all available agents
+  norman agent create  create a new agent
+  norman agent list    list all available agents
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -171,9 +180,9 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode upgrade --help 1`] = `
-"norm upgrade [target]
+"norman upgrade [target]
 
-upgrade opencode to the latest or a specific version
+upgrade Norman to the latest or a specific version
 
 Positionals:
   target  version to upgrade to, for ex '0.1.48' or 'v0.1.48'                               [string]
@@ -189,9 +198,9 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode uninstall --help 1`] = `
-"norm uninstall
+"norman uninstall
 
-uninstall opencode and remove all related files
+uninstall Norman and remove all related files
 
 Options:
   -h, --help         show help                                                             [boolean]
@@ -206,9 +215,9 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode serve --help 1`] = `
-"norm serve
+"norman serve
 
-starts a headless opencode server
+starts a headless Norman server
 
 Options:
   -h, --help         show help                                                             [boolean]
@@ -226,9 +235,9 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode web --help 1`] = `
-"norm web
+"norman web
 
-start opencode server and open web interface
+start Norman server and open web interface
 
 Options:
   -h, --help         show help                                                             [boolean]
@@ -246,7 +255,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode models --help 1`] = `
-"norm models [provider]
+"norman models [provider]
 
 list all available models
 
@@ -264,7 +273,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode stats --help 1`] = `
-"norm stats
+"norman stats
 
 show token usage and cost statistics
 
@@ -282,7 +291,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode export --help 1`] = `
-"norm export [sessionID]
+"norman export [sessionID]
 
 export session data as JSON
 
@@ -299,7 +308,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode import --help 1`] = `
-"norm import <file>
+"norman import <file>
 
 import session data from JSON file or URL
 
@@ -315,13 +324,13 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode github --help 1`] = `
-"norm github
+"norman github
 
 manage GitHub agent
 
 Commands:
-  norm github install  install the GitHub agent
-  norm github run      run the GitHub agent
+  norman github install  install the GitHub agent
+  norman github run      run the GitHub agent
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -332,9 +341,9 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode pr --help 1`] = `
-"norm pr <number>
+"norman pr <number>
 
-fetch and checkout a GitHub PR branch, then run opencode
+fetch and checkout a GitHub PR branch, then run Norman
 
 Positionals:
   number  PR number to checkout                                                  [number] [required]
@@ -348,13 +357,13 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode session --help 1`] = `
-"norm session
+"norman session
 
 manage sessions
 
 Commands:
-  norm session list                list sessions
-  norm session delete <sessionID>  delete a session
+  norman session list                list sessions
+  norman session delete <sessionID>  delete a session
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -365,7 +374,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode plugin --help 1`] = `
-"norm plugin <module>
+"norman plugin <module>
 
 install plugin and update config
 
@@ -383,13 +392,13 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode db --help 1`] = `
-"norm db
+"norman db
 
 database tools
 
 Commands:
-  norm db [query]     open an interactive sqlite3 shell or run a query                     [default]
-  norm db path        print the database path
+  norman db [query]     open an interactive sqlite3 shell or run a query                   [default]
+  norman db path        print the database path
 
 Positionals:
   query  SQL query to execute                                                               [string]
@@ -404,7 +413,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode mcp list --help 1`] = `
-"norm mcp list
+"norman mcp list
 
 list MCP servers and their status
 
@@ -417,7 +426,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode mcp add --help 1`] = `
-"norm mcp add [name]
+"norman mcp add [name]
 
 add an MCP server
 
@@ -436,12 +445,12 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode mcp auth --help 1`] = `
-"norm mcp auth [name]
+"norman mcp auth [name]
 
 authenticate with an OAuth-enabled MCP server
 
 Commands:
-  norm mcp auth list  list OAuth-capable MCP servers and their auth status             [aliases: ls]
+  norman mcp auth list  list OAuth-capable MCP servers and their auth status           [aliases: ls]
 
 Positionals:
   name  name of the MCP server                                                              [string]
@@ -455,7 +464,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode mcp logout --help 1`] = `
-"norm mcp logout [name]
+"norman mcp logout [name]
 
 remove OAuth credentials for an MCP server
 
@@ -471,7 +480,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode providers list --help 1`] = `
-"norm providers list
+"norman providers list
 
 list providers and credentials
 
@@ -484,7 +493,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode providers login --help 1`] = `
-"norm providers login [url]
+"norman providers login [url]
 
 log in to a provider
 
@@ -502,7 +511,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode providers logout --help 1`] = `
-"norm providers logout [provider]
+"norman providers logout [provider]
 
 log out from a configured provider
 
@@ -518,7 +527,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode agent create --help 1`] = `
-"norm agent create
+"norman agent create
 
 create a new agent
 
@@ -538,7 +547,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode agent list --help 1`] = `
-"norm agent list
+"norman agent list
 
 list all available agents
 
@@ -551,7 +560,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode session list --help 1`] = `
-"norm session list
+"norman session list
 
 list sessions
 
@@ -566,7 +575,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode session delete --help 1`] = `
-"norm session delete <sessionID>
+"norman session delete <sessionID>
 
 delete a session
 
@@ -582,7 +591,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode github install --help 1`] = `
-"norm github install
+"norman github install
 
 install the GitHub agent
 
@@ -595,7 +604,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode github run --help 1`] = `
-"norm github run
+"norman github run
 
 run the GitHub agent
 
@@ -610,7 +619,7 @@ Options:
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode db path --help 1`] = `
-"norm db path
+"norman db path
 
 print the database path
 

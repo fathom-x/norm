@@ -1,6 +1,6 @@
-# CLAUDE.md — norm
+# CLAUDE.md — Norman
 
-norm is a fork of [opencode](https://opencode.ai)
+Norman is a fork of [opencode](https://opencode.ai)
 (`anomalyco/opencode`, formerly `sst/opencode`) specialized for the
 Overpay owallet-marketplace stack: it is to ship preconfigured to spin
 up owallet and connect to Overpay's servers by default.
@@ -9,13 +9,13 @@ up owallet and connect to Overpay's servers by default.
 
 - **Repo root** — the opencode fork (TypeScript/bun monorepo; see
   `AGENTS.md` for upstream's own conventions, which still apply to this
-  code). Upstream's default branch is `dev`; norm's is `main`.
+  code). Upstream's default branch is `dev`; Norman's is `main`.
 - **`owallet/`** — the Rust wallet workspace (MCP server, dashboard,
   OAuth AS, `/v1` OpenAI-compatible provider). Forked from
   `fathom-x/overpay`'s `owallet-rs/`. Its own `owallet/CLAUDE.md` is
   the operational guide; cd into `owallet/` for all cargo commands.
 
-## The norm layer
+## The Norman layer
 
 The fork's own behavior lives in `packages/opencode/src/norm/norm.ts`
 plus a handful of surgical hook-ins, kept deliberately tiny so opencode
@@ -49,14 +49,14 @@ syncs stay cheap:
   switch; the sidebar shows the next step's estimate.
 - **Housekeeping calls** — titles, compaction, summaries:
   - Models: `/compaction-model` and `/title-model`
-    (`packages/core/src/norm-agent-models.ts`), stored in norm's data dir
-    and applied by the norm plugin's `config` hook as `agent.<name>.model`
+    (`packages/core/src/norm-agent-models.ts`), stored in Norman's data dir
+    and applied by the Norman plugin's `config` hook as `agent.<name>.model`
     (`Norm.applyAgentModels`). Compaction defaults to the conversation's
     own model; titles to the marketplace's cheapest
     (`NormPricing.cheapestForTitles`). The user's own config wins, a model
     the marketplace no longer lists is skipped, and the TUI reloads
     instances after a change so the hook re-runs. The same hook sets
-    norm's title prompt (`Norm.TITLE_PROMPT`).
+    Norman's title prompt (`Norm.TITLE_PROMPT`).
   - `chat.headers` sends `x-owallet-tools: none` for these agents
     (`Norm.PLAIN_AGENTS`): a plain completion, without owallet's
     server-side tool roster.
@@ -72,7 +72,7 @@ syncs stay cheap:
   prompt for overpay-provider models — the inherited opencode prompts
   send capability questions to the opencode docs, but marketplace
   capabilities live in the tools owallet attaches server-side. It also
-  tells the model its name: the addendum says "Your name is Norm … an
+  tells the model its name: the addendum says "Your name is Norman … an
   opencode fork", and `Norm.renameAgent` swaps the name in the inherited
   prompts' opening "You are OpenCode" line, so upstream's prompt files
   stay untouched.
@@ -81,7 +81,7 @@ syncs stay cheap:
   sync moves that code). opencode estimates cost as tokens x a list
   price, but the overpay provider has no price list and the marketplace
   *knows* the settled charge, so owallet (>= 0.1.5) reports it as a
-  `usage.charged_cents` extension and norm spends that number instead:
+  `usage.charged_cents` extension and Norman spends that number instead:
   `src/session/llm.ts` turns on `includeRawChunks` for the provider (the
   AI SDK's standard usage mapping drops the field, so only raw chunks
   carry it), `src/session/llm/ai-sdk.ts` lifts it out of those chunks
@@ -90,7 +90,7 @@ syncs stay cheap:
   arithmetic. Without these the sidebar reads `$0.00 spent` for turns
   that spent real money.
   Purchases through the `owallet` MCP server (one-shot listing tools,
-  `pay_order`, …) never touch `/v1`, so the norm plugin covers them
+  `pay_order`, …) never touch `/v1`, so the Norman plugin covers them
   separately: `tool.execute.before` adds the conversation's remaining
   `/budget` to the tools/call `_meta` as `owallet/spend_limit_usd`
   (beside the `overpay.com/session-id` that `src/session/tools.ts` seeds
@@ -127,7 +127,7 @@ syncs stay cheap:
   dropped from `app_exit`'s defaults in `config/keybind.ts`).
   Queued messages (sent while a reply is in progress) get "press esc to
   send immediately" once under them, and the hints row says "esc send
-  now": one esc, text in the prompt or not, calls norm's
+  now": one esc, text in the prompt or not, calls Norman's
   `POST /session/:id/send_queued` (`server/routes/instance/httpapi`
   groups + handlers `session.ts`), which cancels the reply and runs the
   loop again so it answers every queued message. The generated SDK has no
@@ -138,19 +138,19 @@ syncs stay cheap:
   `feature-plugins/sidebar/footer.tsx` — expect conflicts there on syncs.
 
 - **Project tools load with upstream's plugin package** (`Norm.PLUGIN_VERSION`,
-  used in `src/config/config.ts` and `src/config/tui.ts`): every `.opencode/`
+  used in `src/config/config.ts` and `src/config/tui.ts`): every `.norman/`
   dir gets `@opencode-ai/plugin` installed so its tools can import it.
-  Upstream asks npm for its own release version; norm's 0.1.x versions were
+  Upstream asks npm for its own release version; Norman's 0.1.x versions were
   never published, so the install failed, the project's tools failed to
   import, and every prompt answered "Unexpected server error" (in this repo
-  too: `.opencode/tool/` imports the package). The constant is the version of
+  too: `.norman/tool/` imports the package). The constant is the version of
   `packages/plugin` (`test/norm/norm.test.ts` keeps them equal; bump it on
   each opencode sync). And `src/tool/registry.ts` now skips a project tool
   that fails to load, with a warning in the log, instead of failing the turn.
 
 - **apply_patch for every model** (`src/tool/registry.ts`): upstream
   offers the diff-editing `apply_patch` tool only to GPT models (instead
-  of edit/write); norm offers it to all of them, with edit/write kept
+  of edit/write); Norman offers it to all of them, with edit/write kept
   beside it except on GPT. Test in `test/tool/registry.test.ts`.
 
 - **owallet errors stay short** (`Norm.compactOwalletError`, called on
@@ -161,7 +161,7 @@ syncs stay cheap:
   request). An HTML body becomes one sentence naming the status and the
   page's heading; any other error is cut at 2,000 characters.
   
-- **owallet is restarted when it stops under a running norm**
+- **owallet is restarted when it stops under a running Norman**
   (`src/norm/revive.ts`, hooked in as the overpay provider's `fetch` in
   `src/provider/provider.ts`). `owallet serve` is one detached process
   shared by every window on a wallet and was only ever started at launch,
@@ -176,7 +176,7 @@ syncs stay cheap:
 - **Orders know their conversation** (`Norm.orderSessionID`,
   `Norm.mcpCallMeta`). owallet files each order under the conversation
   that placed it and `get_wallet_orders` lists that conversation's by
-  default, so "what has this conversation cost" is one tool call. norm
+  default, so "what has this conversation cost" is one tool call. Norman
   names the conversation two ways, always as the *root* session so a
   subagent's spend rolls up as it does for `/budget`: the
   `x-order-session-id` header on chat requests (`src/plugin/norm.ts`;
@@ -229,9 +229,9 @@ syncs stay cheap:
   `tool/registry.ts` appends `NormTools.infos` to the built-in list, and
   `tool/task.ts` denies `NormTools.primaryOnly()` in subagent sessions
   (a subagent that schedules a wakeup and ends its turn hands its parent
-  nothing). `NORM_DISABLE_WAKE=1` (`SessionWake.disabled()`) leaves the tools and `/loop` out; unset
-  they follow `NORM_DISABLE`; `=0` keeps them regardless (the test
-  preload sets `NORM_DISABLE=1`, so their tests opt back in this way).
+  nothing). `NORMAN_DISABLE_WAKE=1` (`SessionWake.disabled()`) leaves the tools and `/loop` out; unset
+  they follow `NORMAN_DISABLE`; `=0` keeps them regardless (the test
+  preload sets `NORMAN_DISABLE=1`, so their tests opt back in this way).
   A loop survives one forgotten reschedule, as in Claude Code:
   `SessionWake` knows a loop is running (`loopStart`, called by
   `SessionPrompt.command` for `/loop` and by every ScheduleWakeup), and
@@ -290,12 +290,12 @@ syncs stay cheap:
   to 10% of the period late, max 15 min; one-shots on :00/:30: up to
   90 s early). Jobs are not wake timers, so stopping the session (esc)
   drops at most a fire that was waiting for idle, not the job, and a
-  cron job alone does not keep `norm run` open. A job whose session was
+  cron job alone does not keep `norman run` open. A job whose session was
   deleted removes itself at its next fire. Tests:
   `test/norm/cron.test.ts`, `test/norm/cron-expr.test.ts`.
 
-- **Pending work** (`GET /session/:id/pending`, norm's own route beside
-  `send_queued`: `{wakeups, tasks}`). Two readers. `norm run`
+- **Pending work** (`GET /session/:id/pending`, Norman's own route beside
+  `send_queued`: `{wakeups, tasks}`). Two readers. `norman run`
   (`src/norm/run-wait.ts`, hooked into `cli/cmd/run.ts`'s event loop)
   no longer exits at the first idle while a wakeup, monitor or
   background command is pending: it prints "Waiting for ..." (a
@@ -306,7 +306,7 @@ syncs stay cheap:
   wakeups, monitors, and background commands started with a `timeout`
   (tasks carry a `deadline`; over HTTP a missing one is `null`). A
   background command with no timeout may be a server that never exits,
-  so `norm run` does not wait for it and says so ("Not waiting for ...",
+  so `norman run` does not wait for it and says so ("Not waiting for ...",
   a `not_waiting` event in JSON); without `--attach` it is stopped as
   the process exits. The TUI's
   prompt hints row shows "wake 4m · 2 bg" (`tui/src/util/norm-pending.ts`,
@@ -315,19 +315,19 @@ syncs stay cheap:
   nothing in an idle session). Tests: `test/norm/run-wait.test.ts`,
   `packages/tui/test/util/norm-notification.test.ts`.
 
-Env knobs: `NORM_DISABLE=1` (turn the layer off), `OVERPAY_URL` (the
-Overpay norm uses, default `https://overpay.com`; replaces the
-`--staging`/`--dev` flags), `NORM_OWALLET_URL` (explicit owallet URL, wins
-over the derived one — ignored under `NORM_HOME`), `NORM_DEBUG=1`
-(bootstrap diagnostics on stderr), `NORM_HOME` (sandbox root, below),
-`NORM_OWALLET_IDLE_TIMEOUT` (how long a serve norm starts may sit unused
+Env knobs: `NORMAN_DISABLE=1` (turn the layer off), `OVERPAY_URL` (the
+Overpay Norman uses, default `https://overpay.com`; replaces the
+`--staging`/`--dev` flags), `NORMAN_OWALLET_URL` (explicit owallet URL, wins
+over the derived one — ignored under `NORMAN_HOME`), `NORMAN_DEBUG=1`
+(bootstrap diagnostics on stderr), `NORMAN_HOME` (sandbox root, below),
+`NORMAN_OWALLET_IDLE_TIMEOUT` (how long a serve Norman starts may sit unused
 before it exits and locks the wallet, default `30m`; `0` or `off` runs it
 until stopped).
 
-**A serve norm starts locks itself when unused** (issue 25). `owallet
-serve` is shared and outlives norm, so norm never kills it; `startServer`
+**A serve Norman starts locks itself when unused** (issue 25). `owallet
+serve` is shared and outlives Norman, so Norman never kills it; `startServer`
 passes `--idle-timeout` (`Norm.idleTimeout()`), and the serve exits once
-no request has been seen for that long. Every open norm window polls
+no request has been seen for that long. Every open Norman window polls
 `/v1/status` every 60 s, which keeps it up; after it locks, the provider's
 revive path starts it again on the next request. The flag goes only to a
 binary whose `serve --help` lists it (`Norm.serveTakesIdleTimeout`), so an
@@ -336,7 +336,7 @@ older owallet still starts. Tests: `test/norm/norm.test.ts`.
 **One Overpay URL, one port per host** (`packages/core/src/norm-owallet-url.ts`,
 `NormOwalletUrl`, shared by `norm.ts` and the TUI's owallet widget so the
 two cannot drift; a hand-kept copy in the widget once kept polling the
-staging port after norm moved to prod). Without `OVERPAY_URL`, norm follows
+staging port after Norman moved to prod). Without `OVERPAY_URL`, Norman follows
 what a flagless owallet reads (`OVERPAY_RAILS_URL_PROD`, then
 `OVERPAY_RAILS_URL`), then overpay.com. overpay.com serves on 8765; any
 other host on a port in 9800-10799 hashed from its host. Every owallet
@@ -345,26 +345,26 @@ prod config replaces the plain variable with that one at startup).
 Before reusing a running serve, `Norm.startServer` checks the Overpay it
 reports on `/health` (`overpay_url`, owallet from fathom-x/overpay#603):
 an owallet for another Overpay, or something that isn't owallet, is never
-reused. At launch (`bootstrap`, `relocate: true`) norm moves the host to
+reused. At launch (`bootstrap`, `relocate: true`) Norman moves the host to
 the next free port and records it in `owallet-ports.json` in its data
 dir; the plugin's `config` hook then repoints the seeded provider/MCP
 URLs (`Norm.repointDefaults`), since config loads before the bootstrap. A
-restart under a running norm (revive) keeps its port and fails with
-`wrong-overpay` instead. The old `NORM_OWALLET_ENV=staging|dev` still
+restart under a running Norman (revive) keeps its port and fails with
+`wrong-overpay` instead. The old `NORMAN_OWALLET_ENV=staging|dev` still
 maps to `OVERPAY_RAILS_URL_STAGING` / `OVERPAY_RAILS_URL_DEV` (or
 localhost:3001) for now; staging without a URL refuses to start a serve
 (`no-overpay-url`). Release builds of owallet no longer enable
-`dev-envs`. Whether a norm build honors any of this is a build flag:
-`NORM_OVERPAY_URL=on|off` (default on) at `script/build.ts` becomes the
-`NORM_OVERPAY_URL_ENABLED` define, decided per target
+`dev-envs`. Whether a Norman build honors any of this is a build flag:
+`NORMAN_OVERPAY_URL=on|off` (default on) at `script/build.ts` becomes the
+`NORMAN_OVERPAY_URL_ENABLED` define, decided per target
 (`overpayUrlEnabled`, one value for every target for now; set in
-`norm-release.yml`). Off pins the binary to overpay.com
+`norman-release.yml`). Off pins the binary to overpay.com
 (`NormOwalletUrl.switchingEnabled`), and owallet children are told
 overpay.com outright. From source it is on; tests flip
-`globalThis.NORM_OVERPAY_URL_ENABLED`. Tests: `packages/opencode/test/config/config.test.ts`
+`globalThis.NORMAN_OVERPAY_URL_ENABLED`. Tests: `packages/opencode/test/config/config.test.ts`
 (`norm defaults` describe block) and `packages/opencode/test/norm/norm.test.ts`.
 
-`NORM_HOME=/tmp/example` puts **everything norm owns** under one
+`NORMAN_HOME=/tmp/example` puts **everything Norman owns** under one
 directory — `data/` (auth.json, the owallet-binary/setup markers, logs),
 `config/`, `cache/`, `state/`, `tmp/`, `owallet/` (the wallet DB plus
 owallet's own state and `*.owallet` config, exported to child processes
@@ -375,37 +375,37 @@ auto-started serve also gets its own port, derived from the root path
 *real* wallet's running serve and silently undo the isolation. For the
 same reason the sandbox is **absolute**: ambient `OWALLET_HOME` /
 `OWALLET_DB_PATH` / `OWALLET_CONFIG_DIR` pointing outside the root and
-any `NORM_OWALLET_URL` are refused with a stderr notice (a leftover
-export from earlier experiments once pointed a "sandboxed" norm at the
-real wallet); unset `NORM_HOME` to use them. Inside a
+any `NORMAN_OWALLET_URL` are refused with a stderr notice (a leftover
+export from earlier experiments once pointed a "sandboxed" Norman at the
+real wallet); unset `NORMAN_HOME` to use them. Inside a
 sandbox the owallet binary is picked without prompting — the sandbox's
 own `bin/owallet` if the installer put one there, else whatever is on
-PATH — so pointing `NORM_HOME` at an empty directory gives fresh state
+PATH — so pointing `NORMAN_HOME` at an empty directory gives fresh state
 with the already-installed binary. It is the supported way to exercise a
 fresh install (or anything else that would otherwise write to
 `~/.owallet`) without touching the real wallet database; read at process
 start, so export it before launching. `rm -rf` the directory to undo.
   
-## Testing norm as an agent
+## Testing Norman as an agent
 
-Don't hand manual testing back to the user: norm is fully drivable without
+Don't hand manual testing back to the user: Norman is fully drivable without
 the TUI. The `norm-test` skill (`.claude/skills/norm-test/SKILL.md`) has the
 recipes; the short version:
 
 - `scripts/norm-dev` runs this checkout's source in the current directory
   (`bun dev` cds into `packages/opencode`, which puts sessions in the wrong
-  project). Always under your own absolute `NORM_HOME`, and never touch
+  project). Always under your own absolute `NORMAN_HOME`, and never touch
   norm/owallet processes you didn't start (check `ps`/`ss -ltn` first).
-- `norm run --format json "<msg>"` is one turn as JSONL; `-s <sessionID>`
+- `norman run --format json "<msg>"` is one turn as JSONL; `-s <sessionID>`
   resumes, `--fork` branches. Permission prompts are auto-rejected without
-  `--auto`. The question tool is denied unless `--ask`/`--answer` (norm's
+  `--auto`. The question tool is denied unless `--ask`/`--answer` (Norman's
   addition to upstream's `run.ts`, marked `// norm:`; test in
   `test/cli/run/run-question.test.ts`): `--answer` scripts answers;
-  `--ask` stops at a question with exit code 3, and on a `norm serve` you
+  `--ask` stops at a question with exit code 3, and on a `norman serve` you
   `--attach` to it stays pending for `-s <id> --answer <label>`.
-- `norm debug norm` — the norm layer's state as JSON (serve, key
+- `norman debug norman` — the Norman layer's state as JSON (serve, key
   fingerprint, `/v1/status`, models); `--bootstrap` starts serve/mints first.
-- `norm budget [sessionID] [--set <usd|off>] [--request-max <usd|off>]` —
+- `norman budget [sessionID] [--set <usd|off>] [--request-max <usd|off>]` —
   the TUI's `/budget` and sidebar spend figures (`src/cli/cmd/budget.ts`).
 - `scripts/fake-owallet` (`packages/opencode/script/fake-owallet.ts`): a
   fake owallet on the sandbox's port. It has a scripted model and owallet's
@@ -416,7 +416,7 @@ recipes; the short version:
 - TUI-only checks: tmux on a private socket + `capture-pane -p`.
 - Only real-owallet/Overpay testing needs a human, who links a wallet to
   Overpay through a browser login. Ask once for a linked agent sandbox and
-  reuse its `NORM_HOME`.
+  reuse its `NORMAN_HOME`.
 
 - **Safer file writes and planning** (two one-spot edits):
   - `src/tool/write.ts` refuses to overwrite an existing file this session
@@ -432,20 +432,47 @@ recipes; the short version:
 
 ## Rebrand
 
-The fork installs as **`norm`**, side-by-side-safe with a stock
-opencode: the binary is `norm` (`packages/opencode/package.json` bin →
-`bin/norm`, yargs `scriptName`), and the app identity in
-`packages/core/src/global.ts` is `norm`, so all XDG state is norm's
-own (`~/.config/norm`, `~/.local/share/norm` incl. `auth.json`, cache,
-state). There is no ASCII-art logo: the banner is "Norm <version>"
-(`cli/ui.ts` `logo()`, also printed by `norm`/`norm tui` ahead of the
+The fork was called norm and is now **Norman** (issue 97). It installs
+as **`norman`**, side-by-side-safe with a stock opencode: the binary is
+`norman` (`packages/opencode/package.json` bin → `bin/norman`, yargs
+`scriptName`), and the app identity in `packages/core/src/global.ts` is
+`norman` (`NormMigrate.APP`), so all XDG state is Norman's own
+(`~/.config/norman`, `~/.local/share/norman` incl. `auth.json`, cache,
+state). Internal names stay as they were (`src/norm/`, the `Norm`
+namespace, `norm-*` files, `scripts/norm-dev`, the `norm-test` skill) to
+keep the diff small; only what a user types or reads changed.
+
+**Upgrading from norm** (`packages/core/src/norm-migrate.ts`,
+`NormMigrate`): at startup `global.ts` moves each `~/.*/norm` folder to
+`~/.*/norman` when the new one doesn't exist yet, and leaves an
+`upgraded-from-norm` marker in the data folder. Only with that marker,
+`ConfigPaths` (`config/paths.ts` `migrate`) moves a project's `.opencode/`
+to `.norman/` and `opencode.json(c)` to `norman.json(c)` the first time
+Norman reads config there, so someone who never ran norm keeps their
+`.opencode/` for opencode. A project that already has `.norman/` keeps
+both folders and only `.norman/` is read. The home folder's `~/.opencode`
+(a stock opencode install) is never touched. The installer moves
+`~/.norm/bin/owallet` to `~/.norman/bin` and leaves `~/.norm/bin/norm` as
+a link to `norman`, so `norm` keeps working.
+
+**Environment names** (`packages/core/src/norm-env.ts`, `NormEnv`,
+imported first by the CLI entry, `global.ts` and `flag/flag.ts`): every
+`NORMAN_<X>` is copied to `OPENCODE_<X>` at startup (the `NORMAN_` name
+wins), so upstream's code reads `OPENCODE_*` unchanged and a sync that
+adds a variable gets a `NORMAN_` name for free; `OPENCODE_*` alone still
+works. Norman's own variables (`NormEnv.OWN`: `NORMAN_HOME`,
+`NORMAN_DISABLE`, ...) are not mirrored. The old `NORM_*` names still work
+and lose to a `NORMAN_*` one.
+
+There is no ASCII-art logo: the banner is "Norman <version>"
+(`cli/ui.ts` `logo()`, also printed by `norman`/`norman tui` ahead of the
 first-run wallet prompts in `cli/cmd/tui.ts`), the exit summary is just
 the session lines (`tui/src/util/presentation.ts`); the terminal window title is
-"Norm" / "Norm | <session title>" (`tui/src/app.tsx`).
+"Norman" / "Norman | <session title>" (`tui/src/app.tsx`).
 
-The TUI's empty-chat screen is norm's `Welcome`
+The TUI's empty-chat screen is Norman's `Welcome`
 (`tui/src/component/welcome.tsx`): the green `mascot` from
-`tui/src/logo.ts` beside "Norm Code" and the version, then a short
+`tui/src/logo.ts` beside "Norman Code" and the version, then a short
 how-to (`/budget`, `/loop`, Overpay micropayments) on terminals at least
 30 rows tall. `routes/home.tsx` puts it at the top of the chat column in
 the `home_logo` slot. Startup paints a `Splash`
@@ -454,7 +481,7 @@ renderer owns the terminal. It sits *outside* the theme/KV/plugin-gated
 provider tree, which stays empty until those resolve and used to read as
 a black screen, so it takes fixed per-mode colors instead of the theme.
 Before the renderer starts, `cli/cmd/tui.ts` prints and then erases a
-dim "Starting norm…" line while the worker boots.
+dim "Starting Norman…" line while the worker boots.
 
 The primary agent the user picks with tab (Build/Plan) is labelled a
 **mode** in the TUI — hints row, "Switch mode" / `/modes` (`/agents`
@@ -462,36 +489,40 @@ still works), "Select mode", the keybind descriptions and tips
 (`tui/src/app.tsx`, `component/dialog-agent.tsx`,
 `component/prompt/index.tsx`, `config/keybind.ts`,
 `feature-plugins/home/tips-view.tsx`). Code, config keys (`agent`,
-`.opencode/agents/`), command names (`agent.cycle`), subagents and
-`norm agent` keep upstream's "agent".
+`.norman/agents/`), command names (`agent.cycle`), subagents and
+`norman agent` keep upstream's "agent".
 
 Deliberately *kept* from upstream for compatibility and cheap merges:
-`OPENCODE_*` env vars, `opencode.json`/`opencode.jsonc` config file
-names, project `.opencode/` dirs, the `$schema` URL, and internal
-`@opencode-ai/*` package names. norm ships only through the `install`
-script: `norm upgrade` recognises only installer locations and refuses
+the `$schema` URL, internal `@opencode-ai/*` package names, and the
+system-wide managed config (`opencode.json` in the managed config dir,
+which an administrator sets up). Norman ships only through the `install`
+script: `norman upgrade` recognises only installer locations and refuses
 package-manager methods (probing for `opencode`/`opencode-ai` would find a
-*stock opencode* install), and `bin/norm` resolves `norm-<platform>-<arch>`
+*stock opencode* install), and `bin/norman` resolves `norman-<platform>-<arch>`
 packages should npm distribution ever be added.
 
 ## Installing
 
 One-line install (root `install` script; downloads the platform binary
-from this repo's GitHub releases into `~/.norm/bin` and adds it to
+from this repo's GitHub releases into `~/.norman/bin` and adds it to
 PATH):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/fathom-x/norm/main/install | bash
 ```
 
+The repository is still `fathom-x/norm` (renaming it is separate), so
+the URLs above stay. The installer falls back to the old `norm-<target>`
+asset names for releases made before the rename.
+
 The repository and its releases are public — no token needed. `GITHUB_TOKEN` /
 `GH_TOKEN` are still honoured by `install` (they raise the GitHub API rate
 limit).
 
-Releases are produced by `.github/workflows/norm-release.yml` on bare
+Releases are produced by `.github/workflows/norman-release.yml` on bare
 `v*` tags: one ubuntu runner cross-compiles every target via
-`packages/opencode/script/build.ts` (artifacts `norm-<os>-<arch>[-baseline][-musl]`
-containing a `norm` binary) and uploads them to the tag's GitHub
+`packages/opencode/script/build.ts` (artifacts `norman-<os>-<arch>[-baseline][-musl]`
+containing a `norman` binary) and uploads them to the tag's GitHub
 release. Three ways to cut one: `git tag v0.1.1 && git push origin
 v0.1.1`; the workflow_dispatch button (version input); or — from a
 remote session whose git proxy only allows branch pushes — `git push
@@ -500,7 +531,7 @@ origin main:release/v0.1.1`, where the run mints the tag itself (the
 
 ## Syncing with upstreams
 
-Both halves track a live upstream; keep norm's divergence surgical so
+Both halves track a live upstream; keep Norman's divergence surgical so
 merges stay cheap.
 
 - `scripts/sync-from-opencode.sh` — merge upstream's latest `vX.Y.Z`
@@ -515,11 +546,11 @@ Run the relevant test suite after every sync.
 
 ## CI / releases
 
-- `.github/workflows/norm-ci.yml` — typecheck for the opencode half
+- `.github/workflows/norman-ci.yml` — typecheck for the opencode half
   (push to main + PRs).
 - `.github/workflows/owallet-ci.yml` — fmt/clippy/test + Docker build
   for `owallet/**`.
-- `.github/workflows/norm-release.yml` / `owallet-release.yml` — see
+- `.github/workflows/norman-release.yml` / `owallet-release.yml` — see
   Installing above; bare `v*` tags are the fork's, `owallet-v*` are
   owallet's.
 - Upstream opencode's workflows (hourly `beta`, publish/deploy, issue
@@ -527,4 +558,4 @@ Run the relevant test suite after every sync.
   targeted upstream's infra/secrets/runners and queued or failed here.
   An opencode sync that re-adds or modifies them shows modify/delete
   conflicts: resolve by keeping them deleted (cherry-pick anything
-  genuinely useful into a `norm-*` workflow instead).
+  genuinely useful into a `norman-*` workflow instead).

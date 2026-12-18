@@ -276,7 +276,7 @@ export const SessionApi = HttpApi.make("session")
             identifier: "session.send_queued",
             summary: "Send queued messages now",
             description:
-              "norm: interrupt the reply in progress and start a new one that answers the messages queued behind it, returning immediately.",
+              "Norman: interrupt the reply in progress and start a new one that answers the messages queued behind it, returning immediately.",
           }),
         ),
         HttpApiEndpoint.get("pending", SessionPaths.pending, {
@@ -302,7 +302,7 @@ export const SessionApi = HttpApi.make("session")
             identifier: "session.pending",
             summary: "List pending wakeups and background tasks",
             description:
-              "norm: what will still start a turn in this session: scheduled wakeups, monitors and background commands.",
+              "Norman: what will still start a turn in this session: scheduled wakeups, monitors and background commands.",
           }),
         ),
         HttpApiEndpoint.post("init", SessionPaths.init, {

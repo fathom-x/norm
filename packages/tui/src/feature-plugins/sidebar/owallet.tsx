@@ -30,7 +30,7 @@ const FETCH_TIMEOUT_MS = 15_000
 const owalletUrl = NormOwalletUrl.owalletUrl
 
 function normDisabled() {
-  const value = process.env.NORM_DISABLE
+  const value = process.env.NORMAN_DISABLE
   return value === "1" || value === "true"
 }
 
@@ -123,9 +123,9 @@ function stateLine(outcome: FetchOutcome | undefined): string | undefined {
     case "ok":
       return undefined
     case "no-key":
-      return "no provider key — norm auth login"
+      return "no provider key — norman auth login"
     case "http":
-      if (outcome.code === 401 || outcome.code === 403) return "provider key rejected — norm auth login"
+      if (outcome.code === 401 || outcome.code === 403) return "provider key rejected — norman auth login"
       if (outcome.code === 404) return "status needs owallet ≥ 0.1.4"
       return `status error (HTTP ${outcome.code})`
     case "invalid":
@@ -229,7 +229,7 @@ async function openAgentModelDialog(api: TuiPluginApi, agent: NormAgentModels.Ag
                   : `${which} with ${option.title}`
             api.ui.toast({
               variant: "info",
-              message: `${chosen}${busy ? " — takes effect once this reply finishes and norm restarts." : "."}${
+              message: `${chosen}${busy ? " — takes effect once this reply finishes and Norman restarts." : "."}${
                 agent === "compaction"
                   ? " A smaller context window than your chat model's can't summarize a long conversation."
                   : ""
@@ -292,7 +292,7 @@ function openConversationBudgetDialog(api: TuiPluginApi, current: NormBudget.Sta
       description={() => (
         <text>
           Spent {dollars(current.spent)} of {NormBudget.format(current.budget)} in this conversation. Enter a new limit
-          in USD, or "off" for none. The ${NormBudget.DEFAULT_DAILY_BUDGET_USD}/day cap on Norm's key still applies.
+          in USD, or "off" for none. The ${NormBudget.DEFAULT_DAILY_BUDGET_USD}/day cap on Norman's key still applies.
         </text>
       )}
       placeholder="e.g. 5"
@@ -492,7 +492,7 @@ function View(props: { api: TuiPluginApi; poller: StatusPoller }) {
         </text>
       </Show>
       {/* Chain-qualified tickers (fathom-x/norm#22): both come from the
-          wallet's configured EVM chain — Base for every wallet norm ships.
+          wallet's configured EVM chain — Base for every wallet Norman ships.
           If /v1/status ever reports the chain, derive the prefix from it. */}
       <Show when={status()?.usdc_balance !== undefined}>
         <text fg={theme().textMuted}>{status()!.usdc_balance} BASE.USDC</text>
