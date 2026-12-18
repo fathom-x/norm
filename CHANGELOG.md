@@ -4,6 +4,18 @@ All notable changes to the Rust port of `owallet` are documented here.
 
 ## Unreleased
 
+### `owallet serve --loopback-login`
+
+- The dashboard signs a browser on this machine in as admin with no
+  password: opening `/wallet` goes straight to the wallet. Only when the
+  serve is bound to a loopback address (otherwise the flag is ignored
+  with a notice) and only for requests whose host is `localhost`,
+  `127.x.x.x` or `[::1]`, so a page on another site reaching the port
+  through DNS rebinding is still asked for the password. Signing out
+  shows the form (`/wallet/login?signed_out=1`). Off without the flag.
+  For clients that keep the wallet password themselves and want no
+  prompt (Norman, fathom-x/norm#101).
+
 ### `owallet authorize` signs in like a TV (issue #442)
 
 - `authorize` no longer opens a listener on 127.0.0.1 and waits for the

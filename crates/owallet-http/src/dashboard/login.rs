@@ -1,7 +1,7 @@
 //! `GET|POST /wallet/login`, `POST /wallet/logout`.
 
 use askama::Template;
-use axum::extract::{Form, State};
+use axum::extract::{Form, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use serde::Deserialize;
@@ -12,12 +12,64 @@ use crate::session::SessionRole;
 use crate::state::AppState;
 use crate::templates::LoginTemplate;
 
+#[derive(Debug, Default, Deserialize)]
+pub struct LoginQuery {
+    /// Set by logout, so signing out with `--loopback-login` on shows the
+    /// form instead of signing straight back in.
+    #[serde(default)]
+    pub signed_out: Option<String>,
+}
+
+/// True when the request names this machine as its host: `localhost`, a
+/// `127.x.x.x` address or `[::1]`, any port. Checked on top of the serve
+/// being bound to a loopback address, because a page on another site can
+/// reach a loopback port through DNS rebinding, and its requests then carry
+/// that site's name as the host.
+pub fn loopback_host(headers: &HeaderMap) -> bool {
+    let Some(host) = headers
+        .get(axum::http::header::HOST)
+        .and_then(|h| h.to_str().ok())
+    else {
+        return false;
+    };
+    let host = host.trim();
+    let name = if let Some(rest) = host.strip_prefix('[') {
+        match rest.split_once(']') {
+            Some((inner, port)) if port.is_empty() || port.starts_with(':') => inner,
+            _ => return false,
+        }
+    } else {
+        match host.rsplit_once(':') {
+            Some((name, port))
+                if !name.contains(':') && port.chars().all(|c| c.is_ascii_digit()) =>
+            {
+                name
+            }
+            Some(_) => return false,
+            None => host,
+        }
+    };
+    if name.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    name.parse::<std::net::IpAddr>()
+        .map(|ip| ip.is_loopback())
+        .unwrap_or(false)
+}
+
 pub async fn login_get(
     State(state): State<AppState>,
+    Query(query): Query<LoginQuery>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     if current_session(&state.sessions, &headers).is_some() {
         return Ok(Redirect::to("/wallet").into_response());
+    }
+    if state.loopback_login && query.signed_out.is_none() && loopback_host(&headers) {
+        let token = state.sessions.insert(SessionRole::Admin);
+        let mut headers = HeaderMap::new();
+        attach_cookie(&mut headers, session_set_cookie(&token));
+        return Ok((headers, Redirect::to("/wallet")).into_response());
     }
     let tpl = LoginTemplate {
         role: "wallet",
@@ -105,5 +157,10 @@ pub async fn logout_post(
     }
     let mut hmap = HeaderMap::new();
     attach_cookie(&mut hmap, session_clear_cookie());
-    Ok((hmap, Redirect::to("/wallet/login")).into_response())
+    let to = if state.loopback_login {
+        "/wallet/login?signed_out=1"
+    } else {
+        "/wallet/login"
+    };
+    Ok((hmap, Redirect::to(to)).into_response())
 }

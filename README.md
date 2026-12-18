@@ -86,6 +86,11 @@ a response still streaming (an open MCP session, a streamed `/v1` reply),
 so a client that polls the serve keeps it up. Without the flag a serve
 runs until it is stopped.
 
+`owallet serve --loopback-login` signs a browser on this machine into the
+dashboard with no password (loopback binds and `localhost` / `127.0.0.1` /
+`[::1]` hosts only). Anything that can open the dashboard on this machine
+can then spend from the wallet, so use it only where that is acceptable.
+
 ## Custom environments
 
 Public builds target production. To point owallet at a different backend,
