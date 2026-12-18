@@ -54,7 +54,7 @@ norman
 On the first launch Norman sets the bundled owallet up with no password to
 choose: the wallet database is encrypted under a random password Norman
 keeps beside it (`~/.owallet/norman-password`, readable only by you; it is
-also the wallet dashboard's password), a wallet is generated, and Norman
+the dashboard opens without it on this machine), a wallet is generated, and Norman
 connects to Overpay — a login you approve from any device that links your
 wallet and authorizes the Norman session automatically. Connecting is part
 of getting started: an unlinked wallet can't buy anything, so Norman

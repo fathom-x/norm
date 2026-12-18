@@ -564,6 +564,23 @@ test("a running serve is replaced when the binary on disk is newer, same version
   }
 }, 30_000)
 
+test("loopbackLogin is on unless turned off", () => {
+  const original = process.env.NORMAN_OWALLET_LOOPBACK_LOGIN
+  try {
+    delete process.env.NORMAN_OWALLET_LOOPBACK_LOGIN
+    expect(Norm.loopbackLogin()).toBe(true)
+    for (const off of ["0", "off", "false", "no", " OFF "]) {
+      process.env.NORMAN_OWALLET_LOOPBACK_LOGIN = off
+      expect(Norm.loopbackLogin()).toBe(false)
+    }
+    process.env.NORMAN_OWALLET_LOOPBACK_LOGIN = "1"
+    expect(Norm.loopbackLogin()).toBe(true)
+  } finally {
+    if (original === undefined) delete process.env.NORMAN_OWALLET_LOOPBACK_LOGIN
+    else process.env.NORMAN_OWALLET_LOOPBACK_LOGIN = original
+  }
+})
+
 test("idleTimeout is off by default and can be turned on", () => {
   const original = process.env.NORMAN_OWALLET_IDLE_TIMEOUT
   try {
@@ -619,6 +636,8 @@ test("a serve norm starts gets --idle-timeout only from a binary that knows it",
     const at = third.args.indexOf("--idle-timeout")
     expect(at).toBeGreaterThan(-1)
     expect(third.args[at + 1]).toBe("30m")
+    // The fake knows no --loopback-login, so it is never passed.
+    expect(third.args).not.toContain("--loopback-login")
   } finally {
     for (const pid of pids) {
       try {

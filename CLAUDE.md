@@ -335,7 +335,11 @@ wallet whose owner chose a password before this is asked once at a TTY
 (`Norm.ensureServePassword`) and the answer is kept in the same file; the
 legacy `"norm"` default of norm#18 wallets still applies. Random rather than
 a fixed word so a copy of the database alone doesn't open. The same password
-logs into the wallet dashboard. The serve's idle lock (issue 25,
+logs into the wallet dashboard, though nobody needs to type it there:
+every serve Norman starts gets `--loopback-login` (owallet from
+fathom-x/overpay#1317; only to a binary whose `serve --help` lists it,
+`Norm.serveTakesLoopbackLogin`), which signs a browser on this machine
+straight in; `NORMAN_OWALLET_LOOPBACK_LOGIN=0` leaves it off. The serve's idle lock (issue 25,
 `Norm.idleTimeout()`, `--idle-timeout`) is off unless
 `NORMAN_OWALLET_IDLE_TIMEOUT` is set, and then goes only to a binary whose
 `serve --help` lists the flag (`Norm.serveTakesIdleTimeout`). Tests:

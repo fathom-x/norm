@@ -35,6 +35,7 @@ pub fn run_with_cli(
     port_override: Option<String>,
     host_override: Option<String>,
     idle_timeout: Option<std::time::Duration>,
+    loopback_login: bool,
 ) -> Result<()> {
     let configs = collect_configs(cli, port_override.as_deref(), host_override.as_deref())?;
 
@@ -127,7 +128,15 @@ pub fn run_with_cli(
         // rows through and re-file them.
         let state = AppState::new_shared(db.clone(), overpay, evm, zcash, cfg.issuer_url.clone())
             // Pre-normalization CLI builds keyed by the raw configured URL.
-            .with_legacy_host_key(cfg.rails_url.trim_end_matches('/').to_string());
+            .with_legacy_host_key(cfg.rails_url.trim_end_matches('/').to_string())
+            // Never on a server other machines can reach.
+            .with_loopback_login(loopback_login && cfg.bind.ip().is_loopback());
+        if loopback_login && !cfg.bind.ip().is_loopback() {
+            eprintln!(
+                "[{}] --loopback-login ignored: {} is not a loopback address",
+                cfg.label, cfg.bind
+            );
+        }
         per_server.push((cfg.clone(), state));
     }
 
@@ -177,6 +186,9 @@ pub fn run_with_cli(
             }));
         }
 
+        if loopback_login {
+            println!("dashboard sign-in: no password from this machine (--loopback-login)");
+        }
         if let Some(timeout) = idle_timeout {
             println!(
                 "idle timeout {} — the wallet locks (serve exits) after that long with no requests",
@@ -476,6 +488,7 @@ mod tests {
                 port: None,
                 host: None,
                 idle_timeout: None,
+                loopback_login: false,
             },
         };
         let confs = collect_configs(&cli, None, Some("127.0.0.1")).unwrap();
@@ -497,6 +510,7 @@ mod tests {
                 port: None,
                 host: None,
                 idle_timeout: None,
+                loopback_login: false,
             },
         };
         let confs = collect_configs(&cli, None, Some("127.0.0.1")).unwrap();
@@ -526,6 +540,7 @@ mod tests {
                 port: None,
                 host: None,
                 idle_timeout: None,
+                loopback_login: false,
             },
         };
         let err = collect_configs(&cli, None, Some("127.0.0.1")).unwrap_err();
@@ -552,6 +567,7 @@ mod tests {
                 port: None,
                 host: None,
                 idle_timeout: None,
+                loopback_login: false,
             },
         };
         let confs = collect_configs(&cli, None, Some("127.0.0.1")).unwrap();
@@ -574,6 +590,7 @@ mod tests {
                 port: Some("19001".into()),
                 host: None,
                 idle_timeout: None,
+                loopback_login: false,
             },
         };
         let err = collect_configs(&cli, Some("19001"), Some("127.0.0.1")).unwrap_err();
@@ -597,6 +614,7 @@ mod tests {
                 port: Some("19001,19002".into()),
                 host: None,
                 idle_timeout: None,
+                loopback_login: false,
             },
         };
         let confs = collect_configs(&cli, Some("19001,19002"), Some("127.0.0.1")).unwrap();

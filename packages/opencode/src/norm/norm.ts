@@ -702,7 +702,10 @@ async function autoWalletSetup(
 /** Where the wallet dashboard's password is, when Norman made it up. */
 function dashboardPasswordNote(password: string): string {
   if (process.env.OWALLET_PASSWORD === password && !existsSync(walletPasswordFile())) return ""
-  return `\nThe wallet dashboard's password is in ${walletPasswordFile()}.\n`
+  return (
+    `\nThe wallet dashboard (${owalletUrl()}/wallet) opens without a password on\n` +
+    `this machine; if it ever asks, the password is in ${walletPasswordFile()}.\n`
+  )
 }
 
 /**
@@ -1162,10 +1165,30 @@ export function idleTimeout(): string | undefined {
  * here, apart from the overpay builds the flag arrives in, and an older
  * binary handed an unknown flag would refuse to start at all.
  */
-export function serveTakesIdleTimeout(bin: string): Promise<boolean> {
+export async function serveTakesIdleTimeout(bin: string): Promise<boolean> {
+  return (await serveHelp(bin)).includes("--idle-timeout")
+}
+
+/**
+ * Whether this owallet binary knows `serve --loopback-login`, which signs a
+ * browser on this machine into the wallet dashboard with no password
+ * (fathom-x/overpay#1317). Norman keeps the wallet password itself, so
+ * nobody knows it to type it; the flag goes to every serve Norman starts
+ * unless `NORMAN_OWALLET_LOOPBACK_LOGIN` is `0` or `off`.
+ */
+export async function serveTakesLoopbackLogin(bin: string): Promise<boolean> {
+  return (await serveHelp(bin)).includes("--loopback-login")
+}
+
+export function loopbackLogin(): boolean {
+  const value = process.env.NORMAN_OWALLET_LOOPBACK_LOGIN?.trim().toLowerCase()
+  return !(value === "0" || value === "off" || value === "false" || value === "no")
+}
+
+function serveHelp(bin: string): Promise<string> {
   return new Promise((resolve) => {
     execFile(bin, ["serve", "--help"], { timeout: 10_000 }, (error, stdout) => {
-      resolve(!error && stdout.includes("--idle-timeout"))
+      resolve(error ? "" : stdout)
     })
   })
 }
@@ -1430,6 +1453,7 @@ export async function startServer(base: string, options: StartOptions = {}): Pro
   const args = ["serve", "--port", port]
   const idle = idleTimeout()
   if (idle && (await serveTakesIdleTimeout(bin))) args.push("--idle-timeout", idle)
+  if (loopbackLogin() && (await serveTakesLoopbackLogin(bin))) args.push("--loopback-login")
   const child = spawn(bin, args, {
     detached: true,
     stdio: "ignore",
