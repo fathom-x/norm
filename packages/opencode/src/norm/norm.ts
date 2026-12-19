@@ -11,6 +11,7 @@ import { NormBudget } from "@opencode-ai/core/norm-budget"
 import { NormPricing } from "@opencode-ai/core/norm-pricing"
 import { NormAgentModels } from "@opencode-ai/core/norm-agent-models"
 import { NormOwalletUrl } from "@opencode-ai/core/norm-owallet-url"
+import { Flock } from "@opencode-ai/core/util/flock"
 import type { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 
 // norm is opencode preconfigured for the Overpay owallet-marketplace stack:
@@ -1206,6 +1207,72 @@ async function serveVersion(base: string, timeoutMs = 1500): Promise<string | un
 }
 
 /**
+ * The oldest owallet Norman works with fully. 0.1.11 is the first that
+ * enforces /budget's limits (`x-owallet-spend-limit-usd`,
+ * `x-owallet-request-max-usd`, and `owallet/spend_limit_usd` on MCP tool
+ * calls), reports MCP purchases' spend (`owallet/spent_cents`), files orders
+ * under the conversation (`x-order-session-id`) and answers
+ * `x-owallet-tools: none`. An older one still chats, so Norman warns
+ * (`checkOwalletVersion`) instead of refusing. Raise it when Norman starts
+ * relying on something newer.
+ */
+export const MIN_OWALLET_VERSION = "0.1.11"
+
+/**
+ * Things the bootstrap found that the user should hear about, keyed so the
+ * same finding is said once. The TUI can't be written to while it owns the
+ * terminal, so the Norman plugin shows these as toasts at the first chat
+ * request (`takeLaunchNotices`); `norman run` prints them to stderr
+ * (`noteSetupIncomplete`), and `norman debug norman` lists them.
+ */
+const launchNotices = new Map<string, { text: string; shown: boolean }>()
+
+function addLaunchNotice(key: string, text: string) {
+  launchNotices.set(key, { text, shown: false })
+  debug(text)
+}
+
+/** Every notice this process found, shown or not (`norman debug norman`). */
+export function launchNoticesFound(): string[] {
+  return [...launchNotices.values()].map((notice) => notice.text)
+}
+
+/** The notices not shown yet; each is handed out once. */
+export function takeLaunchNotices(): string[] {
+  const fresh = [...launchNotices.values()].filter((notice) => !notice.shown)
+  for (const notice of fresh) notice.shown = true
+  return fresh.map((notice) => notice.text)
+}
+
+/**
+ * Warn when the owallet Norman talks to is older than `MIN_OWALLET_VERSION`.
+ * The serve that answers is what counts, not the binary on disk, which a
+ * running serve may predate. A serve without a version predates /health,
+ * which makes it older still.
+ */
+export async function checkOwalletVersion(base: string): Promise<void> {
+  if (!(await probe(base))) return
+  const min = parseVersion(MIN_OWALLET_VERSION)!
+  const running = parseVersion(await serveVersion(base))
+  if (running && !versionLess(running, min)) return
+  const bin = await owalletBinary()
+  const installed = bin ? parseVersion(await binaryVersion(bin)) : undefined
+  const fix =
+    installed && !versionLess(installed, min)
+      ? `owallet ${installed.join(".")} is installed: stop the running one and Norman will start ${installed.join(".")}.`
+      : !bin || bin === bundledOwalletPath()
+        ? "Run `norman upgrade` to update it."
+        : `Update the owallet at ${bin}.`
+  // Says the same as "foreign-stale", and more.
+  launchNotices.delete("foreign-stale")
+  addLaunchNotice(
+    "too-old",
+    `${running ? `owallet ${running.join(".")}` : "The running owallet"} is older than Norman needs ` +
+      `(${MIN_OWALLET_VERSION}), so /budget's per-conversation and per-message limits aren't enforced. ${fix}`,
+  )
+}
+
+/**
  * owallet ≥ 0.1.5 accepts `owk_` provider keys as `/mcp` bearers (scopes +
  * daily budget carried onto MCP purchases). Older serves 401 them, which
  * would sever the MCP connection entirely — so the header is only injected
@@ -1238,7 +1305,7 @@ function portListeners(port: string): Promise<number[]> {
 /**
  * A serve that's already answering may be running an *older* binary than the
  * one on disk: the installer replaces the file, but a running process keeps
- * executing the old code, and the reuse check in `ensureServer` would keep
+ * executing the old code, and the reuse check in `startServer` would keep
  * picking it forever (this is how a 0.1.1 serve kept mis-counting budgets
  * after the 0.1.2 upgrade). When the running serve reports a version older
  * than the local binary — or none at all, which means it predates the
@@ -1249,8 +1316,10 @@ function portListeners(port: string): Promise<number[]> {
  *
  * Only attempted when this bootstrap could actually respawn afterwards
  * (loopback URL, binary + DB + OWALLET_PASSWORD present, POSIX for lsof);
- * otherwise killing would trade a stale serve for none. Returns true when
- * the old serve was brought down and the port is free again.
+ * otherwise killing would trade a stale serve for none. And only for a serve
+ * Norman started (`startedByNorman`): one started by hand is left running,
+ * with a launch notice saying how to update it. Returns true when the old
+ * serve was brought down and the port is free again.
  */
 async function restartIfStale(base: string): Promise<boolean> {
   if (!isLoopback(base)) return false
@@ -1271,6 +1340,19 @@ async function restartIfStale(base: string): Promise<boolean> {
     debug(`owallet at ${base} looks stale but no listener found on port ${port} — leaving it`)
     return false
   }
+  // Only a serve Norman started is Norman's to replace: one someone started
+  // by hand may carry flags or an environment of its own, and other programs
+  // may be using it. Say so instead.
+  const owned = await Promise.all(pids.map(async (pid) => startedByNorman(await commandLine(pid), bin, port)))
+  if (owned.includes(false)) {
+    const running = runningVer ? `owallet ${runningVer.join(".")}` : "An older owallet"
+    addLaunchNotice(
+      "foreign-stale",
+      `${running} is running on port ${port}, but Norman didn't start it, so Norman left it alone. ` +
+        `owallet ${binVer.join(".")} is installed: stop the running one and Norman will start ${binVer.join(".")}.`,
+    )
+    return false
+  }
   debug(
     replaced
       ? `owallet serve at ${base} started before ${bin} was replaced — restarting (pids ${pids.join(", ")})`
@@ -1289,6 +1371,50 @@ async function restartIfStale(base: string): Promise<boolean> {
   }
   debug("old owallet serve did not exit within 4s — leaving it running")
   return false
+}
+
+/** A process's command line (POSIX `ps`), or undefined when it can't be read. */
+function commandLine(pid: number): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    execFile("ps", ["-ww", "-o", "args=", "-p", String(pid)], { timeout: 5_000 }, (error, stdout) => {
+      const line = error ? "" : stdout.trim()
+      resolve(line || undefined)
+    })
+  })
+}
+
+/**
+ * Whether `line` is a serve Norman started: `startServer`'s command exactly,
+ * the binary Norman uses (or the bundled copy, which is also what older
+ * Normans and the pre-rename `~/.norm/bin/owallet` ran; after an interpreter
+ * when the binary is a script) with
+ * `serve --port <port>` and only the optional flags Norman adds. Anything
+ * else, from a bare `owallet serve` in a terminal to one with flags of its
+ * own, was started by someone else. Someone who typed Norman's exact command
+ * loses nothing when it is replaced by the same command on the new binary.
+ */
+export function startedByNorman(line: string | undefined, bin: string, port: string): boolean {
+  if (!line) return false
+  const binaries = [bin, bundledOwalletPath(), path.join(homeDir(), ".norm", "bin", owalletBinaryName())]
+  // At the start, or after an interpreter when the binary is a script.
+  const after = (candidate: string) => {
+    if (line.startsWith(candidate + " ")) return line.slice(candidate.length)
+    const index = line.indexOf(" " + candidate + " ")
+    return index < 0 ? undefined : line.slice(index + 1 + candidate.length)
+  }
+  const rest = binaries.map(after).find((found) => found !== undefined)
+  if (rest === undefined) return false
+  const args = rest.trim().split(/\s+/)
+  if (args[0] !== "serve" || args[1] !== "--port" || args[2] !== port) return false
+  for (let i = 3; i < args.length; i++) {
+    if (args[i] === "--loopback-login") continue
+    if (args[i] === "--idle-timeout" && args[i + 1] && !args[i + 1].startsWith("-")) {
+      i++
+      continue
+    }
+    return false
+  }
+  return true
 }
 
 /**
@@ -1321,19 +1447,6 @@ function processStart(pid: number): Promise<number | undefined> {
 }
 
 /**
- * Bring up `owallet serve` when it isn't running. Only possible when all of:
- * the URL is loopback (spawning locally for a remote URL makes no sense), the
- * binary is on PATH, the wallet DB exists (`owallet serve` refuses to create
- * one), and OWALLET_PASSWORD is set — without it the child would try to
- * prompt on /dev/tty and fight the TUI for the terminal.
- *
- * A serve that is already answering is reused — unless it turns out to be
- * running an older version than the binary on disk, in which case
- * `restartIfStale` brings it down first and the spawn path below replaces it.
- *
- * Returns whether owallet is reachable afterwards.
- */
-/**
  * The environment for an auto-started `owallet serve`. norm sends each
  * session's id as `x-session-id` (plugin/norm.ts) so OpenRouter keeps a
  * conversation on one provider and its prompt cache warm; owallet forwards
@@ -1347,8 +1460,18 @@ export function serveEnv(): NodeJS.ProcessEnv {
   return { ...process.env, OWALLET_V1_SESSION_ID: "1" }
 }
 
-async function ensureServer(base: string, options: StartOptions = {}): Promise<boolean> {
-  return (await startServer(base, options)).ok
+/**
+ * `startServer` under the lock every Norman on this machine takes before
+ * starting or replacing a serve for `base`'s host, at launch and on revive
+ * (`revive.ts`). Without it two windows opened together could both find no
+ * serve and both start one, or both stop a stale one.
+ */
+export function startServerLocked(base: string, options: StartOptions = {}): Promise<ServerStart> {
+  return Flock.withLock(startLockKey(base), () => startServer(base, options))
+}
+
+export function startLockKey(base: string): string {
+  return `norm-owallet-start:${new URL(base).host}`
 }
 
 /** Why `owallet serve` is not answering after norm tried to bring it up. */
@@ -1415,6 +1538,18 @@ async function relocate(url: string, from: string): Promise<string | undefined> 
   return
 }
 
+/**
+ * Bring up `owallet serve` when it isn't running. Only possible when all of:
+ * the URL is loopback (spawning locally for a remote URL makes no sense), the
+ * binary is on PATH, the wallet DB exists (`owallet serve` refuses to create
+ * one), and OWALLET_PASSWORD is set — without it the child would try to
+ * prompt on /dev/tty and fight the TUI for the terminal.
+ *
+ * A serve that is already answering is reused — unless Norman started it
+ * and it is running an older version than the binary on disk, in which case
+ * `restartIfStale` brings it down first and the spawn path below replaces it.
+ * Callers take `startServerLocked`, so only one Norman at a time does this.
+ */
 export async function startServer(base: string, options: StartOptions = {}): Promise<ServerStart> {
   const url = overpayUrl()
   if (!url) {
@@ -1670,10 +1805,10 @@ export async function bootstrap(): Promise<void> {
   // `norm debug norm` reports the same paths.
   if (sandbox) debug(`NORMAN_HOME=${sandbox} — wallet db ${owalletDbPath()}, owallet ${owalletUrl()}`)
   await applyAutoSetupPassword().catch(() => {})
-  await ensureServer(owalletUrl(), { relocate: true }).catch((error) => {
+  await startServerLocked(owalletUrl(), { relocate: true }).catch((error) => {
     debug("owallet auto-start failed:", error)
-    return false
   })
+  await checkOwalletVersion(owalletUrl()).catch(() => {})
   await ensureProviderKey().catch((error) => {
     debug("provider key provisioning failed:", error)
   })
@@ -1719,11 +1854,13 @@ export async function diagnose() {
         (await readAutoSetupDefaultPassword()),
       serve_reachable: reachable,
       serve_version: reachable ? ((await serveVersion(base)) ?? null) : null,
+      min_version: MIN_OWALLET_VERSION,
       overpay_authorized: (await readOverpayAuthorized()) ?? null,
     },
     provider_key: key ? { fingerprint: keyFingerprint(key) } : null,
     status: status ?? null,
     models: models?.filter((m) => m.active !== false).map((m) => m.id) ?? null,
+    notices: launchNoticesFound(),
   }
 }
 
@@ -1739,6 +1876,7 @@ async function noteSetupIncomplete(): Promise<void> {
   // The interactive launch path prompts for all of this itself, so saying it
   // there would just be noise ahead of the real prompt.
   if (process.stdin.isTTY && process.stdout.isTTY) return
+  for (const text of takeLaunchNotices()) process.stderr.write(`[norman] ${text}\n`)
   if (await needsWalletSetup()) {
     process.stderr.write(
       "[norman] no owallet wallet yet — run `norman` once (interactively) to set one up,\n" +

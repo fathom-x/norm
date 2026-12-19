@@ -1,4 +1,3 @@
-import { Flock } from "@opencode-ai/core/util/flock"
 import { Norm } from "./norm"
 
 // `owallet serve` is one detached process shared by every norm window on a
@@ -113,7 +112,7 @@ export const fetch = make({
   reachable: (base) => Norm.probe(base),
   // Every window on this wallet notices at once. The lock lets one of them
   // start the serve; the rest then find it answering and start nothing.
-  start: (base) => Flock.withLock(`norm-owallet-start:${new URL(base).host}`, () => Norm.startServer(base)),
+  start: (base) => Norm.startServerLocked(base),
   fetch: globalThis.fetch,
   revived: () => listeners.forEach((listener) => listener()),
 })

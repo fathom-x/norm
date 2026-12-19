@@ -194,6 +194,23 @@ syncs stay cheap:
   `markdown_inline` parser via `inlineParser`) shows `\$` as `$`. Only
   while concealment is on; stored text is never changed.
 
+- **Starting, replacing and checking owallet serve** (`Norm.startServer`):
+  every start goes through `Norm.startServerLocked`, a file lock per
+  Overpay host shared by launch (`bootstrap`) and revive, so windows opened
+  together start one serve between them. A running serve older than the
+  binary on disk (or older than the binary's last write) is replaced only
+  if Norman started it (`Norm.startedByNorman`: the command line is Norman's
+  binary, or the bundled copy, with `serve --port <port>` and only Norman's
+  optional flags). One started by hand is left alone with a notice.
+  `Norm.MIN_OWALLET_VERSION` (0.1.11: the first owallet that enforces
+  /budget's limits, reports MCP spend and files orders by conversation) is
+  checked against the running serve after launch (`checkOwalletVersion`);
+  older still chats, so it is a warning that says how to update. Both
+  findings are launch notices: the Norman plugin shows them as toasts at
+  the first chat request (the TUI owns the terminal during the bootstrap),
+  `norman run` prints them to stderr, `norman debug norman` lists them.
+  Raise the minimum when Norman starts relying on a newer owallet.
+
 - `src/norm/wake.ts` (`SessionWake`) is how anything outside a turn gets
   the model's attention: `deliver` persists a hidden user
   message and guarantees a turn sees it, `whenIdle` does so after a delay
