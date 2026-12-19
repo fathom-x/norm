@@ -24,6 +24,18 @@ export async function NormOwalletPlugin(input: PluginInput): Promise<Hooks> {
       .catch(() => {})
     void input.client.mcp.connect({ path: { name: Norm.MCP_NAME } }).catch(() => {})
   })
+  // What the bootstrap found (an owallet too old for /budget's limits, a
+  // stale serve Norman didn't start): shown at the first chat request, when
+  // the TUI is surely listening, and before that request spends anything.
+  const showLaunchNotices = () => {
+    for (const message of Norm.takeLaunchNotices()) {
+      void Promise.resolve()
+        .then(() =>
+          input.client.tui.showToast({ body: { title: "owallet", message, variant: "warning", duration: 15_000 } }),
+        )
+        .catch(() => {})
+    }
+  }
   return {
     // Per-conversation budget (/budget): send the conversation's remaining
     // allowance so owallet enforces it server-side for the whole request —
@@ -32,6 +44,7 @@ export async function NormOwalletPlugin(input: PluginInput): Promise<Hooks> {
     // sends nothing; the key's daily budget still applies either way.
     "chat.headers": async (hook, output) => {
       if (Norm.disabled() || hook.model.providerID !== Norm.PROVIDER_ID) return
+      showLaunchNotices()
       // The conversation's key for OpenRouter's sticky routing: every turn of
       // one session lands on the same upstream provider, so its prompt cache
       // stays warm from the first turn. owallet never forwards it as-is — it

@@ -603,37 +603,36 @@ test("harnessNote does not replay a relayed web page to the model", () => {
 // Overpay it was started for, its own pid (so a test can tell a reused serve
 // from a restarted one) and the arguments it got. `serve --help` lists
 // `--idle-timeout` only when `idleFlag` is set, like owallet before and after it.
+// A bun script run through its shebang, so the serve's command line holds
+// "<bin> serve --port N", as a real owallet's does.
 async function fakeOwallet(root: string, idleFlag = false) {
   const bin = path.join(root, "bin", "owallet")
-  const server = path.join(root, "fake-serve.ts")
   const version = path.join(root, "version")
   await fs.mkdir(root, { recursive: true })
   await fs.writeFile(version, "0.1.10")
-  await fs.writeFile(
-    server,
-    `const port = Number(process.argv[process.argv.indexOf("--port") + 1])
-const version = (await Bun.file(${JSON.stringify(version)}).text()).trim()
-// Like owallet: the Overpay comes from OVERPAY_RAILS_URL_PROD, which norm sets.
-const overpay_url = process.env.OVERPAY_RAILS_URL_PROD
-const args = process.argv.slice(2)
-Bun.serve({ port, hostname: "127.0.0.1", fetch: () => Response.json({ name: "owallet", version, overpay_url, pid: process.pid, args }) })
-`,
-  )
   await fs.mkdir(path.dirname(bin), { recursive: true })
   await fs.writeFile(
     bin,
-    `#!/bin/sh
-case "$*" in
-  *--version*) read v < ${version}; echo "owallet $v" ;;
-  *--help*) echo "Usage: owallet serve [OPTIONS]"; ${idleFlag ? 'echo "      --idle-timeout <DURATION>"' : "true"} ;;
-  *serve*) exec ${process.execPath} ${server} "$@" ;;
-esac
+    `#!${process.execPath}
+const args = process.argv.slice(2)
+const version = (await Bun.file(${JSON.stringify(version)}).text()).trim()
+if (args.includes("--version")) console.log("owallet " + version)
+else if (args.includes("--help")) {
+  console.log("Usage: owallet serve [OPTIONS]")
+  ${idleFlag ? 'console.log("      --idle-timeout <DURATION>")' : ""}
+} else if (args[0] === "serve") {
+  await Bun.write(${JSON.stringify(path.join(root, "starts"))}, (await Bun.file(${JSON.stringify(path.join(root, "starts"))}).text().catch(() => "")) + process.pid + "\\n")
+  const port = Number(args[args.indexOf("--port") + 1])
+  // Like owallet: the Overpay comes from OVERPAY_RAILS_URL_PROD, which norm sets.
+  const overpay_url = process.env.OVERPAY_RAILS_URL_PROD
+  Bun.serve({ port, hostname: "127.0.0.1", fetch: () => Response.json({ name: "owallet", version, overpay_url, pid: process.pid, args }) })
+}
 `,
     { mode: 0o755 },
   )
   await fs.mkdir(path.join(root, "owallet"), { recursive: true })
   await fs.writeFile(path.join(root, "owallet", "owallet.db"), "")
-  return { bin, version }
+  return { bin, version, starts: path.join(root, "starts") }
 }
 
 const health = async (base: string): Promise<{ version: string; pid: number; args: string[] }> =>
@@ -681,6 +680,143 @@ test("a running serve is replaced when the binary on disk is newer, same version
     expect(third.version).toBe("0.1.11")
   } finally {
     for (const pid of pids) {
+      try {
+        process.kill(pid, "SIGTERM")
+      } catch {}
+    }
+    if (originalPassword === undefined) delete process.env.OWALLET_PASSWORD
+    else process.env.OWALLET_PASSWORD = originalPassword
+  }
+}, 30_000)
+
+test("startedByNorman recognises Norman's own serve command and nothing else", () => {
+  process.env.NORMAN_HOME = path.join(home, "sandbox")
+  const bin = path.join(home, "bin", "owallet")
+  const bundled = Norm.bundledOwalletPath()
+  expect(Norm.startedByNorman(`${bin} serve --port 8765`, bin, "8765")).toBe(true)
+  expect(Norm.startedByNorman(`${bin} serve --port 8765 --idle-timeout 30m --loopback-login`, bin, "8765")).toBe(true)
+  // The bundled copy, which older Normans ran, counts too.
+  expect(Norm.startedByNorman(`${bundled} serve --port 8765`, bin, "8765")).toBe(true)
+  // A script behind its interpreter.
+  expect(Norm.startedByNorman(`/usr/bin/env bun ${bin} serve --port 8765`, bin, "8765")).toBe(true)
+  // Typed by hand, another port, flags of its own, another binary, unreadable.
+  expect(Norm.startedByNorman("owallet serve --port 8765", bin, "8765")).toBe(false)
+  expect(Norm.startedByNorman(`${bin} serve --port 9000`, bin, "8765")).toBe(false)
+  expect(Norm.startedByNorman(`${bin} serve --port 8765 --prod`, bin, "8765")).toBe(false)
+  expect(Norm.startedByNorman(`${bin} serve --port 8765 --idle-timeout`, bin, "8765")).toBe(false)
+  expect(Norm.startedByNorman(`/opt/other/owallet serve --port 8765`, bin, "8765")).toBe(false)
+  expect(Norm.startedByNorman(undefined, bin, "8765")).toBe(false)
+})
+
+/** Start the fake's serve the way a person would: in a terminal, with flags of their own. */
+function startByHand(bin: string, port: string) {
+  const child = Bun.spawn([bin, "serve", "--port", port, "--verbose"], { stdout: "ignore", stderr: "ignore" })
+  return child
+}
+
+test("a stale serve Norman didn't start is left alone, with a notice", async () => {
+  process.env.NORMAN_HOME = path.join(home, "sandbox")
+  const base = Norm.owalletUrl()
+  if (await Norm.probe(base)) return
+  const originalPassword = process.env.OWALLET_PASSWORD
+  process.env.OWALLET_PASSWORD = "pw"
+  const tools = ["lsof", "ps"].flatMap((tool) => Bun.which(tool, { PATH: originalPath }) ?? [])
+  if (tools.length < 2) return
+  process.env.PATH = [process.env.PATH, ...tools.map((tool) => path.dirname(tool))].join(path.delimiter)
+  const fake = await fakeOwallet(process.env.NORMAN_HOME)
+  const pids: number[] = []
+  Norm.takeLaunchNotices()
+  try {
+    const child = startByHand(fake.bin, new URL(base).port)
+    pids.push(child.pid)
+    for (let i = 0; i < 100 && !(await Norm.probe(base, 200)); i++) await Bun.sleep(50)
+    // A newer binary on disk would make Norman replace its own serve; not this one.
+    await fs.writeFile(fake.version, "0.1.12")
+    expect(await Norm.startServer(base)).toEqual({ ok: true })
+    expect((await health(base)).pid).toBe(child.pid)
+    const notices = Norm.takeLaunchNotices()
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toContain("Norman didn't start it")
+    expect(notices[0]).toContain("owallet 0.1.12 is installed")
+    expect(Norm.takeLaunchNotices()).toEqual([])
+
+    // Older than Norman needs as well: one notice, the version one.
+    await Norm.startServer(base)
+    await Norm.checkOwalletVersion(base)
+    const both = Norm.takeLaunchNotices()
+    expect(both).toHaveLength(1)
+    expect(both[0]).toContain(`older than Norman needs (${Norm.MIN_OWALLET_VERSION})`)
+    expect(both[0]).toContain("stop the running one and Norman will start 0.1.12")
+  } finally {
+    for (const pid of pids) {
+      try {
+        process.kill(pid, "SIGTERM")
+      } catch {}
+    }
+    if (originalPassword === undefined) delete process.env.OWALLET_PASSWORD
+    else process.env.OWALLET_PASSWORD = originalPassword
+  }
+}, 30_000)
+
+test("an owallet older than Norman needs is named, with how to update it", async () => {
+  process.env.NORMAN_HOME = path.join(home, "sandbox")
+  const base = Norm.owalletUrl()
+  if (await Norm.probe(base)) return
+  const originalPassword = process.env.OWALLET_PASSWORD
+  process.env.OWALLET_PASSWORD = "pw"
+  const fake = await fakeOwallet(process.env.NORMAN_HOME)
+  const pids: number[] = []
+  Norm.takeLaunchNotices()
+  try {
+    // Not running: nothing to say yet.
+    await Norm.checkOwalletVersion(base)
+    expect(Norm.takeLaunchNotices()).toEqual([])
+
+    expect(await Norm.startServer(base)).toEqual({ ok: true })
+    pids.push((await health(base)).pid)
+    await Norm.checkOwalletVersion(base)
+    const notices = Norm.takeLaunchNotices()
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toContain(`owallet 0.1.10 is older than Norman needs (${Norm.MIN_OWALLET_VERSION})`)
+    expect(notices[0]).toContain("limits aren't enforced")
+    // The sandbox's own bin/owallet is the bundled one.
+    expect(notices[0]).toContain("norman upgrade")
+
+    // Up to date: quiet.
+    process.kill(pids[0], "SIGTERM")
+    for (let i = 0; i < 40 && (await Norm.probe(base, 200)); i++) await Bun.sleep(50)
+    await fs.writeFile(fake.version, Norm.MIN_OWALLET_VERSION)
+    expect(await Norm.startServer(base)).toEqual({ ok: true })
+    pids.push((await health(base)).pid)
+    await Norm.checkOwalletVersion(base)
+    expect(Norm.takeLaunchNotices()).toEqual([])
+  } finally {
+    for (const pid of pids) {
+      try {
+        process.kill(pid, "SIGTERM")
+      } catch {}
+    }
+    if (originalPassword === undefined) delete process.env.OWALLET_PASSWORD
+    else process.env.OWALLET_PASSWORD = originalPassword
+  }
+}, 30_000)
+
+test("Normans launched together start one serve between them", async () => {
+  process.env.NORMAN_HOME = path.join(home, "sandbox")
+  const base = Norm.owalletUrl()
+  if (await Norm.probe(base)) return
+  const originalPassword = process.env.OWALLET_PASSWORD
+  process.env.OWALLET_PASSWORD = "pw"
+  const fake = await fakeOwallet(process.env.NORMAN_HOME)
+  let pid: number | undefined
+  try {
+    const results = await Promise.all([1, 2, 3].map(() => Norm.startServerLocked(base)))
+    expect(results).toEqual([{ ok: true }, { ok: true }, { ok: true }])
+    pid = (await health(base)).pid
+    const starts = (await fs.readFile(fake.starts, "utf8")).trim().split("\n")
+    expect(starts).toEqual([String(pid)])
+  } finally {
+    if (pid) {
       try {
         process.kill(pid, "SIGTERM")
       } catch {}
