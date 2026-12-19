@@ -1,4 +1,4 @@
-import { test, expect, beforeEach, afterEach } from "bun:test"
+import { test, expect, beforeEach, afterEach, describe } from "bun:test"
 import { Norm } from "@/norm/norm"
 import { Global } from "@opencode-ai/core/global"
 import path from "path"
@@ -6,6 +6,7 @@ import fs from "fs/promises"
 import os from "os"
 import { existsSync } from "fs"
 import { NormOwalletUrl } from "@opencode-ai/core/norm-owallet-url"
+import { WalletKeychain } from "@/norm/keychain"
 
 // The bundled path derives from $HOME and the system path from $PATH, so each
 // test builds a disposable home + PATH and restores the real ones after.
@@ -30,6 +31,17 @@ const SANDBOX_VARS = [
 ] as const
 let originalSandbox: Record<string, string | undefined> = {}
 
+/** An in-memory stand-in for the OS keychain, so tests never touch the real one. */
+function memoryKeychain() {
+  const entries = new Map<string, string>()
+  const store: WalletKeychain.Store = {
+    get: async (name) => entries.get(name) ?? null,
+    set: async (name, value) => void entries.set(name, value),
+    delete: async (name) => entries.delete(name),
+  }
+  return { entries, store }
+}
+
 async function makeBinary(file: string) {
   await fs.mkdir(path.dirname(file), { recursive: true })
   await fs.writeFile(file, "#!/bin/sh\n", { mode: 0o755 })
@@ -44,12 +56,15 @@ beforeEach(async () => {
   process.env.PATH = path.join(home, "elsewhere")
   originalSandbox = Object.fromEntries(SANDBOX_VARS.map((key) => [key, process.env[key]]))
   for (const key of SANDBOX_VARS) delete process.env[key]
+  // No keychain unless a test hands one in: the real one is the developer's.
+  WalletKeychain.setForTest(null)
   await fs.rm(path.join(Global.Path.data, "owallet-binary.json"), { force: true })
   await fs.rm(path.join(Global.Path.data, "owallet-setup.json"), { force: true })
   await fs.rm(path.join(Global.Path.data, "owallet-ports.json"), { force: true })
 })
 
 afterEach(async () => {
+  WalletKeychain.setForTest(undefined)
   if (originalHome === undefined) delete process.env.HOME
   else process.env.HOME = originalHome
   if (originalPath === undefined) delete process.env.PATH
@@ -197,16 +212,127 @@ test("the wallet password Norman keeps unlocks every launch", async () => {
     delete process.env.OWALLET_PASSWORD
     delete process.env.NORMAN_DISABLE
     let asked = false
-    await Norm.ensureServePassword(async () => {
+    const ask = async () => {
       asked = true
       return ""
-    })
+    }
+    await Norm.ensureServePassword(ask, ask)
     expect(asked).toBe(false)
     expect(process.env["OWALLET_PASSWORD"] as string | undefined).toBe(generated)
   } finally {
     if (originalPassword === undefined) delete process.env.OWALLET_PASSWORD
     else process.env.OWALLET_PASSWORD = originalPassword
   }
+})
+
+test("a generated password goes into the keychain where there is one, not a file", async () => {
+  const keychain = memoryKeychain()
+  WalletKeychain.setForTest(keychain.store)
+  const generated = Norm.generateWalletPassword()
+  expect(await Norm.storeWalletPassword(generated)).toBe("keychain")
+  expect(existsSync(Norm.walletPasswordFile())).toBe(false)
+  expect(keychain.entries.get(path.resolve(Norm.owalletDbPath()))).toBe(generated)
+  expect(await Norm.readStoredWalletPassword()).toBe(generated)
+
+  // Without one it falls back to the file, unless told not to.
+  WalletKeychain.setForTest(null)
+  expect(await Norm.storeWalletPassword("chosen", { file: false })).toBeUndefined()
+  expect(existsSync(Norm.walletPasswordFile())).toBe(false)
+  expect(await Norm.storeWalletPassword(generated)).toBe("file")
+  expect(await Norm.readStoredWalletPassword()).toBe(generated)
+})
+
+test("a password an older Norman left in the file moves into the keychain", async () => {
+  await fs.mkdir(path.dirname(Norm.walletPasswordFile()), { recursive: true })
+  await fs.writeFile(Norm.walletPasswordFile(), "left-behind\n", { mode: 0o600 })
+  const keychain = memoryKeychain()
+  WalletKeychain.setForTest(keychain.store)
+
+  // `norman debug norman` reads without moving anything.
+  expect(await Norm.readStoredWalletPassword({ migrate: false })).toBe("left-behind")
+  expect(existsSync(Norm.walletPasswordFile())).toBe(true)
+
+  expect(await Norm.readStoredWalletPassword()).toBe("left-behind")
+  expect(existsSync(Norm.walletPasswordFile())).toBe(false)
+  expect(await Norm.readStoredWalletPassword()).toBe("left-behind")
+})
+
+test("a NORMAN_HOME sandbox never uses the keychain", async () => {
+  const keychain = memoryKeychain()
+  WalletKeychain.setForTest(keychain.store)
+  process.env.NORMAN_HOME = path.join(home, "sandbox")
+  expect(await Norm.storeWalletPassword("generated")).toBe("file")
+  expect(keychain.entries.size).toBe(0)
+  expect(Norm.walletPasswordFile().startsWith(process.env.NORMAN_HOME)).toBe(true)
+})
+
+describe("a wallet with a password of its own", () => {
+  let tty: { stdin: boolean | undefined; stdout: boolean | undefined }
+  let originalPassword: string | undefined
+  beforeEach(async () => {
+    tty = { stdin: process.stdin.isTTY, stdout: process.stdout.isTTY }
+    originalPassword = process.env.OWALLET_PASSWORD
+    delete process.env.OWALLET_PASSWORD
+    delete process.env.NORMAN_DISABLE
+    ;(process.stdin as any).isTTY = true
+    ;(process.stdout as any).isTTY = true
+    // `owallet provider-key list` unlocks only with "secret".
+    await fs.mkdir(path.dirname(system()), { recursive: true })
+    await fs.writeFile(system(), '#!/bin/sh\n[ "$OWALLET_PASSWORD" = "secret" ]\n', { mode: 0o755 })
+    await fs.mkdir(path.dirname(Norm.owalletDbPath()), { recursive: true })
+    await fs.writeFile(Norm.owalletDbPath(), "")
+  })
+  afterEach(() => {
+    ;(process.stdin as any).isTTY = tty.stdin
+    ;(process.stdout as any).isTTY = tty.stdout
+    if (originalPassword === undefined) delete process.env.OWALLET_PASSWORD
+    else process.env.OWALLET_PASSWORD = originalPassword
+  })
+
+  function answers(secret: string[], plain: string[]) {
+    const asked: string[] = []
+    return {
+      asked,
+      askSecret: async (prompt: string) => (asked.push(prompt), secret.shift() ?? ""),
+      ask: async (prompt: string) => (asked.push(prompt), plain.shift() ?? ""),
+    }
+  }
+
+  test("is kept in the keychain when the owner says yes, never in a file", async () => {
+    const keychain = memoryKeychain()
+    WalletKeychain.setForTest(keychain.store)
+    const io = answers(["wrong", "secret"], [""])
+    await Norm.ensureServePassword(io.askSecret, io.ask)
+    expect(process.env["OWALLET_PASSWORD"] as string | undefined).toBe("secret")
+    expect(io.asked.at(-1)).toContain("Remember it in")
+    expect(keychain.entries.get(path.resolve(Norm.owalletDbPath()))).toBe("secret")
+    expect(existsSync(Norm.walletPasswordFile())).toBe(false)
+
+    // The next launch reads it from the keychain without asking.
+    delete process.env.OWALLET_PASSWORD
+    const next = answers([], [])
+    await Norm.ensureServePassword(next.askSecret, next.ask)
+    expect(next.asked).toEqual([])
+    expect(process.env["OWALLET_PASSWORD"] as string | undefined).toBe("secret")
+  })
+
+  test("is not kept when the owner says no", async () => {
+    const keychain = memoryKeychain()
+    WalletKeychain.setForTest(keychain.store)
+    const io = answers(["secret"], ["n"])
+    await Norm.ensureServePassword(io.askSecret, io.ask)
+    expect(process.env["OWALLET_PASSWORD"] as string | undefined).toBe("secret")
+    expect(keychain.entries.size).toBe(0)
+    expect(existsSync(Norm.walletPasswordFile())).toBe(false)
+  })
+
+  test("without a keychain is used for this launch only, and not offered for keeping", async () => {
+    const io = answers(["secret"], [])
+    await Norm.ensureServePassword(io.askSecret, io.ask)
+    expect(process.env["OWALLET_PASSWORD"] as string | undefined).toBe("secret")
+    expect(io.asked).toEqual(["Wallet password: "])
+    expect(existsSync(Norm.walletPasswordFile())).toBe(false)
+  })
 })
 
 test("needsWalletSetup respects NORMAN_DISABLE", async () => {
