@@ -116,8 +116,8 @@ fn state_asset_is_zec(asset: Option<&str>) -> bool {
     )
 }
 
-/// Sync + broadcast a shielded Orchard payment. The librustzcash futures are
-/// not `Send`, so they run on a blocking thread with their own current-thread
+/// Sync + broadcast a shielded Orchard payment. The send starts the embedded
+/// wallet and waits on it, so it runs on a blocking thread with its own
 /// runtime; the axum handler only awaits the `Send` `JoinHandle`.
 async fn send_zec(
     state: &AppState,
@@ -151,7 +151,6 @@ async fn send_zec(
             .build()
             .map_err(owallet_zcash::ZcashError::from)?;
         rt.block_on(async move {
-            owallet_zcash::sync(&dir, network, &lwd).await?;
             owallet_zcash::send_zcash(&dir, network, &lwd, &seed, &to_for_task, amount_zec).await
         })
     })
