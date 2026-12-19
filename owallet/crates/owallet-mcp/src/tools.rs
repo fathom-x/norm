@@ -874,17 +874,17 @@ async fn get_account_info(state: &McpState) -> Result<Value, ToolError> {
     // a failure just falls back to the last-known local balance.
     if let Some(ua) = wallet.zcash_address.as_deref() {
         result.insert("zcash_address".into(), json!(ua));
-        if let (Ok(zseed), Ok(net), Ok(dir)) = (
+        if let (Ok(_), Ok(net), Ok(dir)) = (
             owallet_crypto::bip39_seed_from_stored(&seed),
             state.zcash_net(),
             state.zcash_data_dir(&npub),
         ) {
             let lwd = state.zcash_lightwalletd.clone();
             let sync_dir = dir.clone();
-            // `zseed` is `[u8; 64]` (Copy), so it's still usable below.
+            let mnemonic = seed.clone();
             let _ = blocking_zcash(move |rt| {
                 rt.block_on(async move {
-                    owallet_zcash::init_account(&sync_dir, net, &lwd, &zseed, None).await?;
+                    owallet_zcash::init_account(&sync_dir, net, &lwd, &mnemonic, None).await?;
                     owallet_zcash::sync(&sync_dir, net, &lwd).await
                 })
             })
@@ -1845,7 +1845,6 @@ async fn buy(state: &McpState, args: Value) -> Result<Value, ToolError> {
         let lwd = state.zcash_lightwalletd.clone();
         let result = blocking_zcash(move |rt| {
             rt.block_on(async move {
-                owallet_zcash::sync(&dir, network, &lwd).await?;
                 owallet_zcash::send_zcash(&dir, network, &lwd, &zseed, &to_ua, amount_zec).await
             })
         })
@@ -1988,11 +1987,16 @@ struct SendZcashArgs {
     amount_zec: f64,
 }
 
-/// Resolve the active wallet's BIP-39 seed, Zcash network, and per-wallet data
-/// directory for the Zcash tools.
-fn zcash_ctx(
-    state: &McpState,
-) -> Result<(String, [u8; 64], owallet_zcash::Network, std::path::PathBuf), ToolError> {
+/// The active wallet's stored mnemonic and BIP-39 seed, its Zcash network and
+/// its per-wallet data directory, for the Zcash tools.
+struct ZcashCtx {
+    mnemonic: String,
+    seed: [u8; 64],
+    network: owallet_zcash::Network,
+    dir: std::path::PathBuf,
+}
+
+fn zcash_ctx(state: &McpState) -> Result<ZcashCtx, ToolError> {
     let npub = state.resolve_npub().ok_or(ToolError::NoWallet)?;
     let seed_str = {
         let db = state
@@ -2010,17 +2014,20 @@ fn zcash_ctx(
         })?;
     let network = state.zcash_net()?;
     let dir = state.zcash_data_dir(&npub)?;
-    Ok((npub, seed, network, dir))
+    Ok(ZcashCtx {
+        mnemonic: seed_str,
+        seed,
+        network,
+        dir,
+    })
 }
 
 /// Drive an `owallet_zcash` async operation to completion on a dedicated
 /// blocking thread with its own current-thread runtime.
 ///
-/// librustzcash holds non-`Send` state (the rusqlite-backed `WalletDb`, the
-/// gRPC client, the local prover) across await points, so its futures can't be
-/// awaited directly inside an axum (`Send`-future) handler. Running them under
-/// `spawn_blocking` keeps the whole non-`Send` future on one thread; the
-/// handler only awaits the `Send` `JoinHandle`.
+/// Each operation starts the embedded wallet, waits on it and stops it again,
+/// which can take a while; `spawn_blocking` keeps that off the handler's
+/// runtime, and the handler only awaits the `Send` `JoinHandle`.
 async fn blocking_zcash<T, F>(f: F) -> Result<T, ToolError>
 where
     F: FnOnce(&tokio::runtime::Runtime) -> Result<T, owallet_zcash::ZcashError> + Send + 'static,
@@ -2043,14 +2050,15 @@ async fn send_zcash(state: &McpState, args: Value) -> Result<Value, ToolError> {
         arg: "arguments",
         reason: e.to_string(),
     })?;
-    let (_npub, seed, network, dir) = zcash_ctx(state)?;
+    let ZcashCtx {
+        seed, network, dir, ..
+    } = zcash_ctx(state)?;
     let lwd = state.zcash_lightwalletd.clone();
     let to = args.to_address;
     let amount = args.amount_zec;
-    // Sync first so the wallet has spendable notes, then broadcast.
+    // The send catches the wallet up with the chain before it spends.
     let outcome = blocking_zcash(move |rt| {
         rt.block_on(async move {
-            owallet_zcash::sync(&dir, network, &lwd).await?;
             owallet_zcash::send_zcash(&dir, network, &lwd, &seed, &to, amount).await
         })
     })
@@ -2059,11 +2067,16 @@ async fn send_zcash(state: &McpState, args: Value) -> Result<Value, ToolError> {
 }
 
 async fn sync_zcash(state: &McpState, _args: Value) -> Result<Value, ToolError> {
-    let (_npub, seed, network, dir) = zcash_ctx(state)?;
+    let ZcashCtx {
+        mnemonic,
+        network,
+        dir,
+        ..
+    } = zcash_ctx(state)?;
     let lwd = state.zcash_lightwalletd.clone();
     let balance = blocking_zcash(move |rt| {
         rt.block_on(async move {
-            owallet_zcash::init_account(&dir, network, &lwd, &seed, None).await?;
+            owallet_zcash::init_account(&dir, network, &lwd, &mnemonic, None).await?;
             let height = owallet_zcash::sync(&dir, network, &lwd).await?;
             let balance = owallet_zcash::zec_balance(&dir, network)?;
             Ok::<_, owallet_zcash::ZcashError>((height, balance))

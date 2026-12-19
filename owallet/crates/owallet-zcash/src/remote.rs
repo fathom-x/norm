@@ -1,14 +1,11 @@
-//! lightwalletd server selection + connection (direct TLS).
+//! lightwalletd server selection.
 //!
-//! Adapted from zkv's `remote.rs`, trimmed to direct connections (no SOCKS) —
-//! owallet routes its own networking. Accepts either a built-in operator alias
-//! (`zecrocks`/`ywallet`/`ecc`) or a comma-separated `host:port` list.
+//! Accepts either a built-in operator alias (`zecrocks`/`ywallet`/`ecc`) or a
+//! comma-separated `host:port` list (the first is used), and turns it into the
+//! wallet library's `[backend] server` token: `https://host:port`, or
+//! `http://host:port` for localhost and `.onion` hosts.
 
 use std::borrow::Cow;
-
-use tonic::transport::{Channel, ClientTlsConfig};
-use zcash_client_backend::proto::service::compact_tx_streamer_client::CompactTxStreamerClient;
-use zcash_protocol::consensus::Network as ConsensusNetwork;
 
 use crate::{error::ZcashError, network::Network};
 
@@ -46,51 +43,27 @@ impl Server<'_> {
             self.port
         )
     }
-
-    async fn connect(&self) -> Result<CompactTxStreamerClient<Channel>, ZcashError> {
-        let channel = Channel::from_shared(self.endpoint()).map_err(ZcashError::transport)?;
-        let channel = if self.use_tls() {
-            channel
-                .tls_config(
-                    ClientTlsConfig::new()
-                        .domain_name(self.host.to_string())
-                        .assume_http2(true)
-                        .with_webpki_roots(),
-                )
-                .map_err(ZcashError::transport)?
-        } else {
-            channel
-        };
-        Ok(CompactTxStreamerClient::new(
-            channel.connect().await.map_err(ZcashError::transport)?,
-        ))
-    }
 }
 
 /// Resolve a server spec + network to a single lightwalletd server.
 fn pick<'a>(spec: &'a str, network: Network) -> Result<Server<'a>, ZcashError> {
-    let net: ConsensusNetwork = network.into();
     let hosted = |list: &[Server<'static>]| -> Result<Server<'static>, ZcashError> {
-        list.first()
-            .cloned()
-            .ok_or_else(|| ZcashError::transport(format!("operator does not serve {net:?}")))
+        list.first().cloned().ok_or_else(|| {
+            ZcashError::transport(format!("operator does not serve {}", network.name()))
+        })
     };
     match spec.trim() {
-        "zecrocks" | "" => match net {
-            ConsensusNetwork::MainNetwork => hosted(ZEC_ROCKS_MAINNET),
-            ConsensusNetwork::TestNetwork => hosted(ZEC_ROCKS_TESTNET),
+        "zecrocks" | "" => match network {
+            Network::Main => hosted(ZEC_ROCKS_MAINNET),
+            Network::Test => hosted(ZEC_ROCKS_TESTNET),
         },
-        "ywallet" => match net {
-            ConsensusNetwork::MainNetwork => hosted(YWALLET_MAINNET),
-            ConsensusNetwork::TestNetwork => {
-                Err(ZcashError::transport("ywallet has no testnet server"))
-            }
+        "ywallet" => match network {
+            Network::Main => hosted(YWALLET_MAINNET),
+            Network::Test => Err(ZcashError::transport("ywallet has no testnet server")),
         },
-        "ecc" => match net {
-            ConsensusNetwork::TestNetwork => hosted(ECC_TESTNET),
-            ConsensusNetwork::MainNetwork => {
-                Err(ZcashError::transport("ecc has no mainnet server"))
-            }
+        "ecc" => match network {
+            Network::Test => hosted(ECC_TESTNET),
+            Network::Main => Err(ZcashError::transport("ecc has no mainnet server")),
         },
         other => other
             .split(',')
@@ -111,13 +84,9 @@ fn pick<'a>(spec: &'a str, network: Network) -> Result<Server<'a>, ZcashError> {
     }
 }
 
-/// Connect to a lightwalletd server for `network`. `spec` is an operator alias
-/// (`zecrocks` default) or a `host:port`.
-pub(crate) async fn connect(
-    spec: &str,
-    network: Network,
-) -> Result<CompactTxStreamerClient<Channel>, ZcashError> {
-    pick(spec, network)?.connect().await
+/// The wallet library's `[backend] server` token for a server spec.
+pub(crate) fn server_token(spec: &str, network: Network) -> Result<String, ZcashError> {
+    pick(spec, network).map(|s| s.endpoint())
 }
 
 #[cfg(test)]
@@ -139,5 +108,14 @@ mod tests {
         assert_eq!(custom.port, 9067);
         assert!(!custom.use_tls());
         assert!(pick("not-a-host", Network::Main).is_err());
+
+        assert_eq!(
+            server_token("zecrocks", Network::Main).unwrap(),
+            "https://zec.rocks:443"
+        );
+        assert_eq!(
+            server_token("localhost:9067", Network::Test).unwrap(),
+            "http://localhost:9067"
+        );
     }
 }

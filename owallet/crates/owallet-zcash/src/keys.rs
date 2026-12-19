@@ -1,6 +1,6 @@
-//! Orchard key derivation. Bridges the owallet BIP-39 seed to a librustzcash
-//! Unified Spending Key and derives the Orchard-only Unified Address used for
-//! receiving.
+//! Orchard key derivation, offline. Bridges the owallet BIP-39 seed to a
+//! Unified Spending Key (ZIP 32 account 0, as the wallet derives it) and the
+//! Orchard-only Unified Address used for receiving.
 
 use std::str::FromStr;
 
@@ -36,6 +36,17 @@ pub fn orchard_ua_from_seed(network: Network, seed: &[u8; 64]) -> Result<String,
         .default_address(UnifiedAddressRequest::ORCHARD)
         .map_err(|e| ZcashError::Backend(format!("derive Orchard UA: {e:?}")))?;
     Ok(ua.encode(&net))
+}
+
+/// The encoded Unified Full Viewing Key of the account, as the wallet
+/// exports it (used to check the two derive the same keys).
+#[cfg(test)]
+pub(crate) fn ufvk_from_seed(network: Network, seed: &[u8; 64]) -> Result<String, ZcashError> {
+    let net: consensus::Network = network.into();
+    spending_key(network, seed)?
+        .to_unified_full_viewing_key()
+        .encode(&net)
+        .map_err(|e| ZcashError::backend(format!("encode ufvk: {e}")))
 }
 
 /// True if `s` parses as any Zcash address (Unified, Sapling, or transparent).

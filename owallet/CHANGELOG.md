@@ -4,6 +4,23 @@ All notable changes to the Rust port of `owallet` are documented here.
 
 ## Unreleased
 
+### Zcash on the zecd wallet library (NU7 and NU8)
+
+- `owallet-zcash` now embeds zecd's wallet library in-process instead of
+  driving the upstream librustzcash crates itself. Those crates know no
+  network upgrade after NU6.3, so every Zcash send since NU7 activated
+  (mainnet 3,543,405) used the wrong consensus branch and was refused. The
+  wallet now follows the active upgrade, NU8 (3,685,000) included.
+- New wallet layout under `<data dir>/<npub>/zcash/`: `owallet-zcash.toml`
+  and `wallet/`. An existing `data.sqlite` is left where it is; the new
+  wallet rescans from the birthday it recorded, so the first sync after
+  upgrading takes longer.
+- The wallet's copy of the seed is encrypted with a passphrase derived from
+  the seed in owallet's encrypted database, and is unlocked only for a send.
+- `send` no longer syncs separately first: the send catches the wallet up
+  itself.
+- MSRV is now 1.97.
+
 ### `owallet serve --loopback-login`
 
 - The dashboard signs a browser on this machine in as admin with no

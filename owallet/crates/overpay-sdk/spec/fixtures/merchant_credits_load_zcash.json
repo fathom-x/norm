@@ -1,0 +1,14 @@
+{
+  "data": {
+    "order_id": "0420f74c-f329-4db9-bacc-d438ad6be72f",
+    "coin": "zcash",
+    "address": "u1testd0b3bbc45e899edbb2aad57ce74a54d65922d4d44cc7d6e00a74fc87d6277b6cf18703f515ca2a56",
+    "amount_zec": "0.25",
+    "payment_uri": "zcash:u1testd0b3bbc45e899edbb2aad57ce74a54d65922d4d44cc7d6e00a74fc87d6277b6cf18703f515ca2a56?amount=0.25",
+    "amount_cents": 1000,
+    "usd_per_zec": 40.0,
+    "expires_at": "2026-12-19T05:11:39.116Z",
+    "watched_until": "2026-12-26T05:11:39.116Z",
+    "order_url": "http://www.example.com/orders/0420f74c-f329-4db9-bacc-d438ad6be72f"
+  }
+}

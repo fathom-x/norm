@@ -125,6 +125,46 @@ pub struct CreditLoad {
     pub extra: Map<String, Value>,
 }
 
+/// A Zcash address that loads core credits: whatever arrives there is credited.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZcashCreditLoad {
+    /// The credit-purchase order; poll it until paid.
+    pub order_id: String,
+    pub coin: String,
+    pub address: String,
+    /// The amount to send, in ZEC, as a decimal string.
+    pub amount_zec: String,
+    /// A `zcash:` payment URI for the address and amount.
+    pub payment_uri: String,
+    pub amount_cents: Cents,
+    pub usd_per_zec: Option<f64>,
+    pub expires_at: String,
+    /// Coin that arrives until this time is still credited.
+    pub watched_until: String,
+    pub order_url: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The account's standing Zcash address: whatever arrives there becomes
+/// core credits, at any time and any amount.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AllowanceAddress {
+    pub coin: String,
+    pub address: String,
+    /// A `zcash:` payment URI for the address (no amount).
+    pub payment_uri: String,
+    /// Confirmations before a payment is credited.
+    pub required_confirmations: u32,
+    /// The account's core credits now.
+    pub balance_cents: Cents,
+    pub created_at: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 /// A pending order that buys credits from a seller.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -157,6 +197,20 @@ pub struct Redemption {
     /// Fractional after sub-cent charges, like every balance.
     pub credit_balance_cents: Option<Cents>,
     pub message: Option<String>,
+    /// What is left of the key's spend limit (null without one).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "super::double_option"
+    )]
+    pub allowance_left_cents: Option<Option<Cents>>,
+    /// When a daily spend limit starts again (null otherwise).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "super::double_option"
+    )]
+    pub resets_at: Option<Option<String>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -175,6 +229,8 @@ impl Redemption {
 crate::response::data_envelope!(
     MerchantCreditBalance,
     CreditLoad,
+    ZcashCreditLoad,
+    AllowanceAddress,
     CreditPurchase,
     Redemption
 );

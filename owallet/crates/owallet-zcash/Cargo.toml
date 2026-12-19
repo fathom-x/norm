@@ -8,10 +8,12 @@ repository.workspace = true
 authors.workspace = true
 homepage.workspace = true
 
-# Orchard-only Zcash wallet backend for owallet, built on librustzcash.
-# Mirrors the surface of `owallet-evm`: derive a receive address, query a
-# balance, sync against lightwalletd, and send a shielded payment. The
-# wallet plumbing is adapted from the `zecrocks/zkv` reference wallet.
+# Orchard-only Zcash wallet backend for owallet. The wallet itself is the
+# zecd wallet library, embedded in-process (no RPC server, no daemon): it
+# owns the wallet database, chain sync against lightwalletd, note selection,
+# proving and broadcast, and tracks the Zcash network upgrades. This crate
+# keeps owallet's small surface over it: derive a receive address, sync,
+# read a balance, and send a shielded payment.
 
 [dependencies]
 owallet-crypto = { workspace = true }
@@ -19,36 +21,28 @@ owallet-db = { workspace = true }
 thiserror = { workspace = true }
 anyhow = "1"
 hex = { workspace = true }
-rand = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+zeroize = { workspace = true }
+serde_json = { workspace = true }
 tracing = "0.1"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "sync", "time"] }
 
-# rusqlite is declared directly (not `.workspace = true`) only so the version
-# matches what `zcash_client_sqlite` resolves to (the workspace has a single
-# `libsqlite3-sys`, which uses `links = "sqlite3"`). Plaintext `bundled` build
-# — no system crypto dependency, so the static-musl release binary links
-# cleanly (matching the zkv reference wallet's on-disk posture).
-rusqlite = { version = "0.37", features = ["bundled"] }
+# The wallet library, Zcash engine only (no HTTP servers, no CLI, no Bitcoin).
+rosed = { version = "0.13", default-features = false, features = ["zcash"] }
+# The mnemonic type its restore takes.
+bip0039 = { version = "0.14", features = ["std"] }
 
-# Async + lightwalletd gRPC
-futures-util = "0.3"
-tokio = { version = "1", features = ["fs", "rt", "rt-multi-thread", "macros", "io-util"] }
-tonic = { version = "0.14", features = ["tls-ring", "tls-webpki-roots"] }
-prost = "0.14"
-
-# Zcash / librustzcash — the network-upgrade release train (mutually
-# compatible; bump the whole set together). Matches zcash/zcash-devtool#170.
-orchard = { version = "0.15", default-features = false }
-sapling = { package = "sapling-crypto", version = "0.7" }
-zcash_address = "0.13"
-zcash_client_backend = { version = "0.24", default-features = false, features = ["lightwalletd-tonic-tls-webpki-roots", "orchard"] }
-zcash_client_sqlite = { version = "0.22", default-features = false, features = ["unstable", "orchard"] }
-zcash_keys = { version = "0.16", features = ["orchard", "unstable"] }
-zcash_primitives = "0.30"
-zcash_proofs = { version = "0.30", features = ["bundled-prover"] }
-zcash_protocol = { version = "0.10", features = ["local-consensus"] }
+# The Zcash protocol crates, at exactly the versions the wallet library uses
+# (one copy of each in the graph; their types cross into it). They are the
+# Zakura Common forks of librustzcash, the release line that schedules NU7
+# and NU8. Bump them together with `rosed`.
+zcash_address = { package = "zakura-address", version = "7.0.0-rc.1" }
+zcash_client_backend = { package = "zakura-client-backend", version = "0.2.0-rc.1", default-features = false }
+zcash_keys = { package = "zakura-keys", version = "7.0.0-rc.1", features = ["orchard", "unstable"] }
+zcash_protocol = { package = "zakura-protocol", version = "7.0.0-rc.1" }
 zip32 = "0.2"
-zip321 = "0.9"
-secrecy = "0.8"
+rusqlite = { version = "0.37", features = ["bundled"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
