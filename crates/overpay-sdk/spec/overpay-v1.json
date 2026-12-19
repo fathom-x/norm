@@ -1144,6 +1144,77 @@
         }
       }
     },
+    "/api/v1/merchant_credits/load/zcash": {
+      "post": {
+        "tags": [
+          "Merchant Credits"
+        ],
+        "operationId": "loadCoreCreditsZcash",
+        "summary": "Load core marketplace credits with Zcash",
+        "description": "Creates a credit-purchase order and a fresh shielded Zcash address.\nSend ZEC from any wallet. Whatever arrives at the address is\ncredited (at the quoted rate before expires_at, at the day's rate\nafter it) while the address is watched (watched_until). Poll the\norder, or the credits list, to see it land.\n",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AmountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The address and the amount in ZEC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ZcashCreditLoad"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "Too many loads started in the last hour",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "description": "Zcash loads are switched off, or no live Zcash price",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/merchant_credits/{seller_slug}": {
       "get": {
         "tags": [
@@ -3398,6 +3469,60 @@
             "$ref": "#/components/schemas/Cents"
           },
           "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "order_url": {
+            "type": "string"
+          }
+        }
+      },
+      "ZcashCreditLoad": {
+        "type": "object",
+        "required": [
+          "order_id",
+          "coin",
+          "address",
+          "amount_zec",
+          "payment_uri",
+          "amount_cents",
+          "usd_per_zec",
+          "expires_at",
+          "watched_until",
+          "order_url"
+        ],
+        "properties": {
+          "order_id": {
+            "type": "string"
+          },
+          "coin": {
+            "type": "string",
+            "description": "Always \"zcash\"."
+          },
+          "address": {
+            "type": "string",
+            "description": "A shielded (unified) address used for this load only."
+          },
+          "amount_zec": {
+            "type": "string",
+            "description": "The ZEC that covers amount_cents at the quoted rate, as a decimal string."
+          },
+          "payment_uri": {
+            "type": "string",
+            "description": "A ZIP-321 zcash: URI with the address and amount."
+          },
+          "amount_cents": {
+            "$ref": "#/components/schemas/Cents"
+          },
+          "usd_per_zec": {
+            "type": "number",
+            "nullable": true
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "watched_until": {
             "type": "string",
             "format": "date-time"
           },

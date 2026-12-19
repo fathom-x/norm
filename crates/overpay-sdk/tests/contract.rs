@@ -7,7 +7,7 @@ use overpay_sdk::models::{
     Account, BuyerRegistration, CreatedOrder, CreditLoad, CreditPurchase, CreditTransaction,
     Listing, MerchantCredit, MerchantCreditBalance, OAuthClient, OAuthDeviceAuthorization,
     OAuthServerMetadata, OAuthToken, Order, Page, Redemption, Seller, SpendAuthorization,
-    WebSession,
+    WebSession, ZcashCreditLoad,
 };
 use overpay_sdk::{ApiError, Audience, ErrorCode, FromBody, OPERATIONS};
 use serde::Serialize;
@@ -35,6 +35,7 @@ const IMPLEMENTED: &[(&str, &str)] = &[
     ("listMerchantCredits", "credits().list"),
     ("listMerchantCreditTransactions", "credits().transactions"),
     ("loadCoreCredits", "credits().load"),
+    ("loadCoreCreditsZcash", "credits().load_zcash"),
     ("getMerchantCreditBalance", "credits().get"),
     ("purchaseMerchantCredits", "credits().purchase"),
     ("redeemMerchantCredits", "credits().redeem"),
@@ -144,6 +145,7 @@ fn every_fixture_round_trips_through_its_model() {
                 roundtrip::<Page<CreditTransaction>>(file, &body, whole)
             }
             "loadCoreCredits" => roundtrip::<CreditLoad>(file, &body, data),
+            "loadCoreCreditsZcash" => roundtrip::<ZcashCreditLoad>(file, &body, data),
             "getMerchantCreditBalance" => roundtrip::<MerchantCreditBalance>(file, &body, data),
             "purchaseMerchantCredits" => roundtrip::<CreditPurchase>(file, &body, data),
             "redeemMerchantCredits" => roundtrip::<Redemption>(file, &body, data),
@@ -249,6 +251,7 @@ fn every_cents_field_accepts_a_fraction() {
                 roundtrip::<Page<CreditTransaction>>(file, &body, whole)
             }
             "loadCoreCredits" => roundtrip::<CreditLoad>(file, &body, data),
+            "loadCoreCreditsZcash" => roundtrip::<ZcashCreditLoad>(file, &body, data),
             "getMerchantCreditBalance" => roundtrip::<MerchantCreditBalance>(file, &body, data),
             "purchaseMerchantCredits" => roundtrip::<CreditPurchase>(file, &body, data),
             "redeemMerchantCredits" => roundtrip::<Redemption>(file, &body, data),

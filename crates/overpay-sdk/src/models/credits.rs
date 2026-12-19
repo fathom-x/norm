@@ -125,6 +125,28 @@ pub struct CreditLoad {
     pub extra: Map<String, Value>,
 }
 
+/// A Zcash address that loads core credits: whatever arrives there is credited.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZcashCreditLoad {
+    /// The credit-purchase order; poll it until paid.
+    pub order_id: String,
+    pub coin: String,
+    pub address: String,
+    /// The amount to send, in ZEC, as a decimal string.
+    pub amount_zec: String,
+    /// A `zcash:` payment URI for the address and amount.
+    pub payment_uri: String,
+    pub amount_cents: Cents,
+    pub usd_per_zec: Option<f64>,
+    pub expires_at: String,
+    /// Coin that arrives until this time is still credited.
+    pub watched_until: String,
+    pub order_url: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 /// A pending order that buys credits from a seller.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -175,6 +197,7 @@ impl Redemption {
 crate::response::data_envelope!(
     MerchantCreditBalance,
     CreditLoad,
+    ZcashCreditLoad,
     CreditPurchase,
     Redemption
 );

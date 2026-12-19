@@ -55,6 +55,10 @@
     "operation": "loadCoreCredits",
     "status": 201
   },
+  "merchant_credits_load_zcash.json": {
+    "operation": "loadCoreCreditsZcash",
+    "status": 201
+  },
   "merchant_credits_redeem.json": {
     "operation": "redeemMerchantCredits",
     "status": 200

@@ -168,6 +168,7 @@ pub const OPERATIONS: &[Operation] = &[
     Operation { id: "getListing", method: "GET", path: "/api/v1/listings/{id}", audience: Audience::Buyer },
     Operation { id: "listMerchantCredits", method: "GET", path: "/api/v1/merchant_credits", audience: Audience::Buyer },
     Operation { id: "loadCoreCredits", method: "POST", path: "/api/v1/merchant_credits/load", audience: Audience::Buyer },
+    Operation { id: "loadCoreCreditsZcash", method: "POST", path: "/api/v1/merchant_credits/load/zcash", audience: Audience::Buyer },
     Operation { id: "listMerchantCreditTransactions", method: "GET", path: "/api/v1/merchant_credits/transactions", audience: Audience::Buyer },
     Operation { id: "getMerchantCreditBalance", method: "GET", path: "/api/v1/merchant_credits/{seller_slug}", audience: Audience::Buyer },
     Operation { id: "purchaseMerchantCredits", method: "POST", path: "/api/v1/merchant_credits/{seller_slug}/purchase", audience: Audience::Buyer },

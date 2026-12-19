@@ -19,7 +19,7 @@ pub use account::{Account, BuyerRegistration, BuyerRegistrationRequest, WebSessi
 pub use common::{Cents, DecimalString, Page};
 pub use credits::{
     CreditLoad, CreditPurchase, CreditTransaction, MerchantCredit, MerchantCreditBalance,
-    OrganizationHeldCredit, Redemption, SellerHeldCredit,
+    OrganizationHeldCredit, Redemption, SellerHeldCredit, ZcashCreditLoad,
 };
 pub use listing::{
     DeliveryEta, Listing, ListingVariant, ProviderTool, Seller, SellerRef, SellerWallet,
