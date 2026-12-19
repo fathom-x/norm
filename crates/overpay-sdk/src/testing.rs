@@ -34,6 +34,7 @@ fixtures!(
     "merchant_credits_index",
     "merchant_credits_load",
     "merchant_credits_load_zcash",
+    "merchant_credits_allowance_address",
     "merchant_credits_redeem",
     "merchant_credits_show",
     "oauth_client",

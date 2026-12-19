@@ -214,6 +214,23 @@ pub struct PaymentOutcome {
     pub amount_redeemed_cents: Option<Cents>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Paid outcomes: the balance left in the credits that paid the order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub balance_cents: Option<Cents>,
+    /// Paid outcomes: what is left of the key's spend limit (null without one).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "super::double_option"
+    )]
+    pub allowance_left_cents: Option<Option<Cents>>,
+    /// Paid outcomes: when a daily spend limit starts again (null otherwise).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "super::double_option"
+    )]
+    pub resets_at: Option<Option<String>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

@@ -18,8 +18,8 @@ mod spend;
 pub use account::{Account, BuyerRegistration, BuyerRegistrationRequest, WebSession};
 pub use common::{Cents, DecimalString, Page};
 pub use credits::{
-    CreditLoad, CreditPurchase, CreditTransaction, MerchantCredit, MerchantCreditBalance,
-    OrganizationHeldCredit, Redemption, SellerHeldCredit, ZcashCreditLoad,
+    AllowanceAddress, CreditLoad, CreditPurchase, CreditTransaction, MerchantCredit,
+    MerchantCreditBalance, OrganizationHeldCredit, Redemption, SellerHeldCredit, ZcashCreditLoad,
 };
 pub use listing::{
     DeliveryEta, Listing, ListingVariant, ProviderTool, Seller, SellerRef, SellerWallet,

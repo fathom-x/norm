@@ -4,8 +4,8 @@ use crate::auth::Auth;
 use crate::client::{Client, Request};
 use crate::error::Error;
 use crate::models::{
-    CreditLoad, CreditPurchase, CreditTransaction, MerchantCredit, MerchantCreditBalance, Page,
-    Redemption, ZcashCreditLoad,
+    AllowanceAddress, CreditLoad, CreditPurchase, CreditTransaction, MerchantCredit,
+    MerchantCreditBalance, Page, Redemption, ZcashCreditLoad,
 };
 use crate::response::Response;
 
@@ -69,6 +69,16 @@ impl CreditsApi<'_> {
     ) -> Result<Response<CreditLoad>, Error> {
         let request = Request::post("/api/v1/merchant_credits/load")
             .json(json!({ "amount_cents": amount_cents }));
+        Ok(Response::new(self.0.execute(request, auth).await?))
+    }
+
+    /// The account's standing Zcash address: whatever arrives there, at
+    /// any time and any amount, becomes core credits.
+    pub async fn allowance_address(
+        &self,
+        auth: Auth<'_>,
+    ) -> Result<Response<AllowanceAddress>, Error> {
+        let request = Request::get("/api/v1/merchant_credits/allowance_address");
         Ok(Response::new(self.0.execute(request, auth).await?))
     }
 

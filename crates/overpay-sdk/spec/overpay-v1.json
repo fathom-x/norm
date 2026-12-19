@@ -1215,6 +1215,54 @@
         }
       }
     },
+    "/api/v1/merchant_credits/allowance_address": {
+      "get": {
+        "tags": [
+          "Merchant Credits"
+        ],
+        "operationId": "getAllowanceAddress",
+        "summary": "The account's standing Zcash address for core credits",
+        "description": "The account's allowance address: a shielded Zcash address kept for\nit for good, made the first time it is asked for. Whatever arrives\nthere, at any amount and any time, becomes core credits once\nconfirmed, at the rate when it arrived. Point a wallet or a program's\nearnings at it once; there is no load to start first. Asking again\nreturns the same address.\n",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AllowanceAddress"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "description": "Zcash is switched off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/merchant_credits/{seller_slug}": {
       "get": {
         "tags": [
@@ -2981,6 +3029,28 @@
               }
             ],
             "description": "With `failed`: why (e.g. `checkout_incomplete`, `no_credits`, `spend_limit_reached`)."
+          },
+          "balance_cents": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Cents"
+              }
+            ],
+            "description": "Unless `failed`: the credits left that pay this seller, after this order."
+          },
+          "allowance_left_cents": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NullableCents"
+              }
+            ],
+            "description": "Unless `failed`: what this key may still spend under its spend limit; null when it has none."
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Unless `failed`: when a daily spend limit starts again; null for a total limit or none."
           }
         }
       },
@@ -3531,6 +3601,47 @@
           }
         }
       },
+      "AllowanceAddress": {
+        "type": "object",
+        "required": [
+          "coin",
+          "address",
+          "payment_uri",
+          "required_confirmations",
+          "balance_cents",
+          "created_at"
+        ],
+        "properties": {
+          "coin": {
+            "type": "string",
+            "description": "Always \"zcash\"."
+          },
+          "address": {
+            "type": "string",
+            "description": "A shielded (unified) address kept for this account for good."
+          },
+          "payment_uri": {
+            "type": "string",
+            "description": "A ZIP-321 zcash: URI for the address, with no amount: send any amount."
+          },
+          "required_confirmations": {
+            "type": "integer",
+            "description": "Confirmations before what arrived is credited."
+          },
+          "balance_cents": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Cents"
+              }
+            ],
+            "description": "The account's core credits now."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CreditPurchase": {
         "type": "object",
         "required": [
@@ -3609,6 +3720,20 @@
           "message": {
             "type": "string",
             "nullable": true
+          },
+          "allowance_left_cents": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NullableCents"
+              }
+            ],
+            "description": "What this key may still spend under its spend limit; null when it has none."
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When a daily spend limit starts again; null for a total limit or none."
           }
         }
       },

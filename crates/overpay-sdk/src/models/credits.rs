@@ -147,6 +147,24 @@ pub struct ZcashCreditLoad {
     pub extra: Map<String, Value>,
 }
 
+/// The account's standing Zcash address: whatever arrives there becomes
+/// core credits, at any time and any amount.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AllowanceAddress {
+    pub coin: String,
+    pub address: String,
+    /// A `zcash:` payment URI for the address (no amount).
+    pub payment_uri: String,
+    /// Confirmations before a payment is credited.
+    pub required_confirmations: u32,
+    /// The account's core credits now.
+    pub balance_cents: Cents,
+    pub created_at: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 /// A pending order that buys credits from a seller.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -179,6 +197,20 @@ pub struct Redemption {
     /// Fractional after sub-cent charges, like every balance.
     pub credit_balance_cents: Option<Cents>,
     pub message: Option<String>,
+    /// What is left of the key's spend limit (null without one).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "super::double_option"
+    )]
+    pub allowance_left_cents: Option<Option<Cents>>,
+    /// When a daily spend limit starts again (null otherwise).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "super::double_option"
+    )]
+    pub resets_at: Option<Option<String>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -198,6 +230,7 @@ crate::response::data_envelope!(
     MerchantCreditBalance,
     CreditLoad,
     ZcashCreditLoad,
+    AllowanceAddress,
     CreditPurchase,
     Redemption
 );
