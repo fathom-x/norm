@@ -1,0 +1,10 @@
+{
+  "data": {
+    "coin": "zcash",
+    "address": "u1test1cba79d2aef5c8ab89590523219f3a6b38781d0c4bf86b40a52f8e1fb81b6c8d404d582b2acf9120",
+    "payment_uri": "zcash:u1test1cba79d2aef5c8ab89590523219f3a6b38781d0c4bf86b40a52f8e1fb81b6c8d404d582b2acf9120",
+    "required_confirmations": 3,
+    "balance_cents": 0,
+    "created_at": "2026-12-19T04:49:03.205Z"
+  }
+}

@@ -38,14 +38,14 @@ pub fn run() -> Result<()> {
 
     // Zcash sync — only for mnemonic-backed wallets.
     match bip39_seed_from_stored(&stored) {
-        Ok(seed) => {
+        Ok(_) => {
             let zec_network = zcash::network()?;
             let lwd = zcash::lightwalletd();
             let dir = zcash::data_dir(&npub)?;
 
             println!("Zcash ({}) …", zec_network.name());
             block_on(async {
-                owallet_zcash::init_account(&dir, zec_network, &lwd, &seed, None).await
+                owallet_zcash::init_account(&dir, zec_network, &lwd, &stored, None).await
             })?;
             let height = block_on(async { owallet_zcash::sync(&dir, zec_network, &lwd).await })?;
             let balance = owallet_zcash::zec_balance(&dir, zec_network)?;

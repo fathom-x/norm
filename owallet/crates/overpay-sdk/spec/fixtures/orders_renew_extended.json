@@ -68,6 +68,9 @@
   },
   "payment": {
     "status": "fully_paid",
-    "amount_redeemed_cents": 500
+    "amount_redeemed_cents": 500,
+    "balance_cents": 0,
+    "allowance_left_cents": null,
+    "resets_at": null
   }
 }
