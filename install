@@ -477,23 +477,20 @@ if [ -n "${GITHUB_ACTIONS-}" ] && [ "${GITHUB_ACTIONS}" == "true" ]; then
     print_message info "Added $INSTALL_DIR to \$GITHUB_PATH"
 fi
 
+# The mascot from the TUI's welcome screen (packages/tui/src/logo.ts `mascot`),
+# laid out the same way: "Norman Code" and the version beside it.
 GREEN='\033[0;32m'
+BOLD='\033[1m'
+version_label=""
+if [ -n "${specific_version:-}" ] && [ "$specific_version" != "local" ]; then
+    version_label=" ${MUTED}v${specific_version}${NC}"
+fi
 echo ""
-printf "${GREEN}"
-cat <<'MASCOT'
-      /\       /\       /\
-     /  \▁▁▁▁▁/  \▁▁▁▁▁/  \
- |\  |                    |  /|
- | >-|   .--.      .--.   |-< |
- |/  |  ( () )    ( () )  |  \|
-     |   '--'      '--'   |
- |\  | ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ |  /|
- | >-|    \/        \/    |-< |
- |/   \                  /   \|
-       \▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁/
-  (oo)    |▄|      |▄|    (oo)
-MASCOT
-printf "${NC}"
+printf "${GREEN}%-13s${NC}\n" '   ________'
+printf "${GREEN}%-13s${NC}  ${BOLD}Norman Code${NC}%b\n" '  /  o   O \' "$version_label"
+printf "${GREEN}%-13s${NC}  ${MUTED}Pay-as-you-go coding agent${NC}\n" ' |          |'
+printf "${GREEN}%-13s${NC}\n" ' | \__,__,_/|'
+printf "${GREEN}%-13s${NC}\n" '  \________/'
 echo ""
 echo -e "${MUTED}Norman comes preconfigured for the Overpay marketplace via owallet. To start:${NC}"
 echo -e ""
