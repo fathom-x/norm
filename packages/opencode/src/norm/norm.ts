@@ -11,6 +11,7 @@ import { NormBudget } from "@opencode-ai/core/norm-budget"
 import { NormPricing } from "@opencode-ai/core/norm-pricing"
 import { NormAgentModels } from "@opencode-ai/core/norm-agent-models"
 import { NormOwalletUrl } from "@opencode-ai/core/norm-owallet-url"
+import { WalletKeychain } from "./keychain"
 import type { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 
 // norm is opencode preconfigured for the Overpay owallet-marketplace stack:
@@ -461,7 +462,7 @@ function walletSetupFile() {
 /**
  * LEGACY: the password early norm builds used when setting a wallet up by
  * themselves (fathom-x/norm#18). New setups get a random password kept
- * beside the database (`walletPasswordFile`), but wallets created back then
+ * by `storeWalletPassword`, but wallets created back then
  * carry the defaultPassword marker, and `applyAutoSetupPassword` keeps
  * restoring it for them.
  */
@@ -520,31 +521,94 @@ export async function recordOverpayAuthorized(authorized: boolean): Promise<void
  * The wallet password Norman keeps for the wallet, so nobody types one
  * (management, 2026-12-18: no password friction, no auto-lock; the wallet
  * only spends credits for now, and an unattended `/loop` must never stall
- * because the wallet locked). A new wallet gets a random password,
- * generated here and written to this file beside the database (mode 0600)
- * before `owallet init` runs; a wallet whose owner chose a password is asked
- * for it once and the answer is kept here too. Every launch, TTY or not,
- * reads it into `OWALLET_PASSWORD` (`applyAutoSetupPassword`). An exported
- * `OWALLET_PASSWORD` always wins. Random rather than a fixed default such as
- * norm#18's "norm": a fixed word is public, so a copy of the database alone
- * would open; this way it needs this file as well.
+ * because the wallet locked). Every launch, TTY or not, reads it into
+ * `OWALLET_PASSWORD` (`applyAutoSetupPassword`); an exported
+ * `OWALLET_PASSWORD` always wins.
+ *
+ * Where it is kept depends on whose password it is:
+ * - A password Norman generated for a new wallet (random, used for nothing
+ *   else) goes into the OS keychain (`WalletKeychain`), under the database's
+ *   path. Only where there is no keychain (a Linux server without a Secret
+ *   Service, a NORMAN_HOME sandbox, `NORMAN_KEYCHAIN=0`) is it written to
+ *   this file beside the database instead (mode 0600). Random rather than a
+ *   fixed default such as norm#18's "norm": a fixed word is public, so a
+ *   copy of the database alone would open.
+ * - A password the owner chose (`ensureServePassword`) may be one they use
+ *   elsewhere, so it is never written to a file: it is kept in the keychain
+ *   only if they say so, else asked for whenever owallet has to be started.
+ *
+ * A password an older Norman left in the file is moved into the keychain the
+ * first time it is read where one works.
  */
 export function walletPasswordFile(): string {
   return path.join(path.dirname(owalletDbPath()), "norman-password")
 }
 
-export async function readStoredWalletPassword(): Promise<string | undefined> {
-  const text = await fs.readFile(walletPasswordFile(), "utf8").catch(() => undefined)
-  const password = text?.trim()
-  return password ? password : undefined
+/** The keychain entry for this wallet: one per database, so wallets don't share one. */
+function keychainName(): string {
+  return path.resolve(owalletDbPath())
 }
 
-export async function storeWalletPassword(password: string): Promise<void> {
+/** A sandbox keeps everything under NORMAN_HOME (`rm -rf` undoes it), so no keychain there. */
+function keychainAllowed(): boolean {
+  return !normHome()
+}
+
+/** Where the password Norman keeps is, for messages: "the macOS Keychain", the file, or nothing. */
+export type WalletPasswordStore = "keychain" | "file"
+
+export async function readStoredWalletPassword(
+  options: { migrate: boolean } = { migrate: true },
+): Promise<string | undefined> {
+  if (keychainAllowed()) {
+    const kept = await WalletKeychain.get(keychainName())
+    if (kept) return kept
+  }
   const file = walletPasswordFile()
+  const text = await fs.readFile(file, "utf8").catch(() => undefined)
+  const password = text?.trim()
+  if (!password) return undefined
+  // Left by an older Norman: move it out of the plain file where a keychain works.
+  if (options.migrate && keychainAllowed() && (await WalletKeychain.set(keychainName(), password))) {
+    await fs.rm(file, { force: true }).catch(() => {})
+  }
+  return password
+}
+
+/**
+ * Keep the wallet password: in the keychain where one works, else (with
+ * `file: true`, for a password Norman generated) in the password file.
+ * Returns where it went, or undefined when it was not kept.
+ */
+export async function storeWalletPassword(
+  password: string,
+  options: { file: boolean } = { file: true },
+): Promise<WalletPasswordStore | undefined> {
+  const file = walletPasswordFile()
+  if (keychainAllowed() && (await WalletKeychain.set(keychainName(), password))) {
+    await fs.rm(file, { force: true }).catch(() => {})
+    return "keychain"
+  }
+  if (!options.file) return undefined
   await fs.mkdir(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.tmp`
   await fs.writeFile(tmp, password + "\n", { mode: 0o600 })
   await fs.rename(tmp, file)
+  return "file"
+}
+
+/** True when `storeWalletPassword` would put it in a keychain rather than a file. */
+export async function walletKeychainUsable(): Promise<boolean> {
+  return keychainAllowed() && (await WalletKeychain.get(keychainName())) !== undefined
+}
+
+/** Where the kept password is, in words: "the macOS Keychain (norman-owallet)" or the file's path. */
+async function walletPasswordWhere(): Promise<string | undefined> {
+  if (keychainAllowed() && (await WalletKeychain.get(keychainName()))) {
+    return `${WalletKeychain.label()} (entry "${WalletKeychain.SERVICE}")`
+  }
+  if (existsSync(walletPasswordFile())) return walletPasswordFile()
+  return undefined
 }
 
 /** A new random wallet password (256 bits, base64url). */
@@ -555,7 +619,7 @@ export function generateWalletPassword(): string {
 /**
  * Make the wallet's password available to this process (serve auto-start,
  * provider-key mint, CLI children) when the user hasn't exported their own:
- * the password Norman keeps beside the database, else the legacy default of
+ * the password Norman keeps (keychain or file), else the legacy default of
  * a wallet an early norm set up under "norm".
  */
 export async function applyAutoSetupPassword(): Promise<void> {
@@ -573,8 +637,8 @@ export async function applyAutoSetupPassword(): Promise<void> {
 /**
  * The password a new wallet is set up with: an exported OWALLET_PASSWORD,
  * else one kept from an earlier attempt that didn't finish, else a new
- * random one, kept before `owallet init` so a database never exists
- * without its password on disk.
+ * random one, kept (keychain, else file) before `owallet init` so a
+ * database never exists without its password kept somewhere.
  */
 async function setupPassword(): Promise<string> {
   if (process.env.OWALLET_PASSWORD) return process.env.OWALLET_PASSWORD
@@ -622,7 +686,7 @@ function runQuiet(bin: string, args: string[], env: NodeJS.ProcessEnv): Promise<
 
 /**
  * First-run setup for a bundled owallet, with no password to choose: the
- * wallet is set up under a random password Norman keeps beside the database
+ * wallet is set up under a random password Norman keeps (keychain, else a file)
  * (`setupPassword`; an exported OWALLET_PASSWORD wins), then a wallet is
  * generated automatically.
  * The seed phrase is NOT printed (`generate`'s stdout is discarded); the
@@ -674,7 +738,7 @@ async function autoWalletSetup(
   }
   await recordAutoSetup(false)
   // The bootstrap that runs next starts `owallet serve` and mints the
-  // provider key with it; later launches read it from the password file.
+  // provider key with it; later launches read the kept password.
   process.env.OWALLET_PASSWORD = password
 
   // Connecting to Overpay is part of getting started, not an option: norm
@@ -696,15 +760,16 @@ async function autoWalletSetup(
       : "Overpay connect didn't complete — Norman will retry on the next launch\n" +
           "(or run `owallet authorize` yourself).\n",
   )
-  process.stderr.write(dashboardPasswordNote(password))
+  process.stderr.write(await dashboardPasswordNote(password))
 }
 
 /** Where the wallet dashboard's password is, when Norman made it up. */
-function dashboardPasswordNote(password: string): string {
-  if (process.env.OWALLET_PASSWORD === password && !existsSync(walletPasswordFile())) return ""
+async function dashboardPasswordNote(password: string): Promise<string> {
+  const where = await walletPasswordWhere()
+  if (!where || (await readStoredWalletPassword()) !== password) return ""
   return (
     `\nThe wallet dashboard (${owalletUrl()}/wallet) opens without a password on\n` +
-    `this machine; if it ever asks, the password is in ${walletPasswordFile()}.\n`
+    `this machine; if it ever asks, the password is in ${where}.\n`
   )
 }
 
@@ -717,7 +782,7 @@ function dashboardPasswordNote(password: string): string {
  * A bundled owallet gets the zero-question path (`autoWalletSetup` above).
  * A pre-existing (system) owallet keeps the offer below (Y/n, and the seed
  * phrase is shown), but no password is asked for either: it gets the same
- * random password kept beside the database, handed to the child commands
+ * random password Norman keeps (keychain, else a file), handed to the child commands
  * and kept in this process's env so the bootstrap that runs moments later
  * can auto-start the server and mint the overpay key for this very session.
  * `ask`/`askSecret` are injected by the CLI layer (UI.input /
@@ -788,7 +853,7 @@ export async function firstRunWalletSetup(
   }
 
   // The bootstrap that runs next picks it up to start `owallet serve` and
-  // mint the provider key; later launches read it from the password file.
+  // mint the provider key; later launches read the kept password.
   process.env.OWALLET_PASSWORD = password
 
   // Same mandate as the auto path: a norm wallet gets started by
@@ -801,22 +866,29 @@ export async function firstRunWalletSetup(
       ? "Connected to Overpay.\n"
       : "Overpay connect didn't complete — Norman will retry on the next launch.\n",
   )
-  process.stderr.write(dashboardPasswordNote(password))
+  process.stderr.write(await dashboardPasswordNote(password))
 }
 
 /**
  * Unlock at launch without asking: an exported OWALLET_PASSWORD, the
- * password Norman keeps beside the database, or the legacy default
- * (`applyAutoSetupPassword`). Only a wallet whose owner chose a password
- * before Norman kept one is asked, once: a password that unlocks it is
- * written to the password file, so no later launch asks again and an
- * unattended run (`norman run`, a `/loop`) never stalls on a locked wallet.
- * Checked with a read-only `owallet provider-key list`, which unlocks the
- * database directly, running serve or not, and touches nothing. Without a
- * terminal nothing can be asked; the bootstrap then can't start owallet
- * and says so with NORMAN_DEBUG=1.
+ * password Norman keeps (keychain or, for a generated one without a
+ * keychain, the file), or the legacy default (`applyAutoSetupPassword`).
+ *
+ * Only a wallet whose owner chose a password is asked for it, and only when
+ * this launch needs it: owallet isn't running, or there is no provider key
+ * yet. A running serve stays unlocked for every window (no idle lock by
+ * default), so on most launches nothing is asked. A password that unlocks
+ * the database (checked with a read-only `owallet provider-key list`) is
+ * used for this process; it is kept only in the OS keychain and only if the
+ * owner says yes, never in a file, since it may be one they use elsewhere.
+ * Without a keychain they are asked again the next time owallet has to be
+ * started (after a reboot, say). Without a terminal nothing can be asked;
+ * the bootstrap then can't start owallet and says so with NORMAN_DEBUG=1.
  */
-export async function ensureServePassword(askSecret: (prompt: string) => Promise<string>): Promise<void> {
+export async function ensureServePassword(
+  askSecret: (prompt: string) => Promise<string>,
+  ask: (prompt: string) => Promise<string>,
+): Promise<void> {
   if (disabled()) return
   applySandboxEnv()
   await applyAutoSetupPassword().catch(() => {})
@@ -825,11 +897,8 @@ export async function ensureServePassword(askSecret: (prompt: string) => Promise
   if (!existsSync(owalletDbPath())) return
   const bin = await owalletBinary()
   if (!bin) return
-  process.stderr.write(
-    "\nThis wallet has a password of its own. Type it once and Norman will\n" +
-      `keep it in ${walletPasswordFile()},\n` +
-      "so you won't be asked again.\n",
-  )
+  if ((await readProviderKey()) && (await probe(owalletUrl()))) return
+  process.stderr.write("\nThis wallet has a password of its own. Norman needs it to start owallet.\n")
   for (let attempt = 0; attempt < 3; attempt++) {
     const password = await askSecret("Wallet password: ")
     if (password) {
@@ -839,9 +908,7 @@ export async function ensureServePassword(askSecret: (prompt: string) => Promise
       })
       if (result.code === 0) {
         process.env.OWALLET_PASSWORD = password
-        await storeWalletPassword(password).catch((error) =>
-          process.stderr.write(`Couldn't save the password (${error}); you'll be asked again next time.\n`),
-        )
+        await offerToKeepPassword(password, ask)
         return
       }
     }
@@ -850,6 +917,24 @@ export async function ensureServePassword(askSecret: (prompt: string) => Promise
     )
   }
   process.stderr.write("Starting without the wallet; Overpay models won't be available this time.\n")
+}
+
+/** After the owner typed their password: keep it in the keychain if they want, never in a file. */
+async function offerToKeepPassword(password: string, ask: (prompt: string) => Promise<string>): Promise<void> {
+  const later = "owallet stays unlocked until it stops; you'll be asked again the next time Norman starts it.\n"
+  if (!(await walletKeychainUsable())) {
+    process.stderr.write(`Norman doesn't save it: ${later}`)
+    return
+  }
+  const answer = (await ask(`Remember it in ${WalletKeychain.label()}? [Y/n]: `)).trim().toLowerCase()
+  if (answer === "n" || answer === "no") {
+    process.stderr.write(`Not saved: ${later}`)
+    return
+  }
+  const kept = await storeWalletPassword(password, { file: false })
+  process.stderr.write(
+    kept ? `Saved in ${WalletKeychain.label()}.\n` : `Couldn't save it in ${WalletKeychain.label()}: ${later}`,
+  )
 }
 
 /**
@@ -1715,8 +1800,9 @@ export async function diagnose() {
       db_exists: existsSync(owalletDbPath()),
       password_set:
         Boolean(process.env.OWALLET_PASSWORD) ||
-        Boolean(await readStoredWalletPassword()) ||
+        Boolean(await readStoredWalletPassword({ migrate: false })) ||
         (await readAutoSetupDefaultPassword()),
+      password_kept_in: (await walletPasswordWhere()) ?? null,
       serve_reachable: reachable,
       serve_version: reachable ? ((await serveVersion(base)) ?? null) : null,
       overpay_authorized: (await readOverpayAuthorized()) ?? null,

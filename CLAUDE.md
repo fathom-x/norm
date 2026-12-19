@@ -322,18 +322,30 @@ over the derived one — ignored under `NORMAN_HOME`), `NORMAN_DEBUG=1`
 (bootstrap diagnostics on stderr), `NORMAN_HOME` (sandbox root, below),
 `NORMAN_OWALLET_IDLE_TIMEOUT` (how long a serve Norman starts may sit unused
 before it exits and locks the wallet; off by default, `30m` or `2h` turns
-it on).
+it on), `NORMAN_KEYCHAIN=0` (never use the OS keychain for the wallet
+password).
 
 **No wallet password, no auto-lock** (management, 2026-12-18: the wallet
 only spends credits for now, and an unattended `/loop` must never stall
 because the wallet locked). A new wallet is set up under a random password
-Norman generates and keeps beside the database (`Norm.walletPasswordFile()`,
-`<owallet dir>/norman-password`, mode 0600, written before `owallet init`);
-every launch, TTY or not, reads it into `OWALLET_PASSWORD`
-(`Norm.applyAutoSetupPassword`). An exported `OWALLET_PASSWORD` wins; a
-wallet whose owner chose a password before this is asked once at a TTY
-(`Norm.ensureServePassword`) and the answer is kept in the same file; the
-legacy `"norm"` default of norm#18 wallets still applies. Random rather than
+Norman generates and keeps in the OS keychain (`src/norm/keychain.ts`,
+`WalletKeychain`, over `Bun.secrets`: macOS Keychain, Secret Service,
+Windows Credential Manager; service `norman-owallet`, one entry per wallet
+DB path), written before `owallet init`. Only where there is no keychain (a
+Linux box without libsecret/D-Bus, a `NORMAN_HOME` sandbox,
+`NORMAN_KEYCHAIN=0`) does it go into a file beside the database
+(`Norm.walletPasswordFile()`, `<owallet dir>/norman-password`, mode 0600);
+a file an older Norman left is moved into the keychain on first read where
+one works. Every launch, TTY or not, reads it into `OWALLET_PASSWORD`
+(`Norm.applyAutoSetupPassword`). An exported `OWALLET_PASSWORD` wins. A
+wallet whose owner chose a password (`Norm.ensureServePassword`) is asked
+at a TTY only when the launch needs it (no running serve, or no provider
+key yet; a running serve stays unlocked for every window) and the password
+is **never written to a file**: it may be one they use elsewhere. Where a
+keychain works they are asked "Remember it in the macOS Keychain? [Y/n]";
+otherwise it is used for that launch only and asked again the next time
+owallet has to be started. The legacy `"norm"` default of norm#18 wallets
+still applies. Random rather than
 a fixed word so a copy of the database alone doesn't open. The same password
 logs into the wallet dashboard, though nobody needs to type it there:
 every serve Norman starts gets `--loopback-login` (owallet from
