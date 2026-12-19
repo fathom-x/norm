@@ -162,10 +162,11 @@ export const TuiThreadCommand = cmd({
       const { Norm } = await import("@/norm/norm")
       await Norm.firstRunOwalletChoice(UI.input).catch(() => {})
       await Norm.firstRunWalletSetup(UI.input, UI.inputSecret).catch(() => {})
-      // Unlock with the password Norman keeps beside the wallet (asks once
-      // only for a wallet with a password of its own), so the bootstrap can
-      // start `owallet serve` and the authorize retry below runs unprompted.
-      await Norm.ensureServePassword(UI.inputSecret).catch(() => {})
+      // Unlock with the password Norman keeps (keychain, or the file for a
+      // generated one); a wallet with a password of its own is asked only
+      // when owallet has to be started, so the bootstrap can start `owallet
+      // serve` and the authorize retry below runs unprompted.
+      await Norm.ensureServePassword(UI.inputSecret, UI.input).catch(() => {})
       // Getting started means being connected to Overpay: retry a
       // not-yet-successful authorize on every launch until it lands.
       await Norm.ensureOverpayConnected().catch(() => {})
