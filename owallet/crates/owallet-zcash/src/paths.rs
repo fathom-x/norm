@@ -1,14 +1,17 @@
-//! On-disk layout for the librustzcash wallet data, kept inside the wallet's
-//! per-`npub` state directory (the #310 scheme) so a single backup of the
-//! owallet data dir captures everything.
+//! On-disk layout for the Zcash wallet, kept inside the wallet's per-`npub`
+//! state directory (the #310 scheme) so a single backup of the owallet data
+//! dir captures everything.
 //!
 //! Layout: `<data dir>/<npub>/zcash/` — where `<data dir>` is `OWALLET_HOME`
 //! or `~/.owallet` (resolved by `owallet_db::wallet_state_dir`). Overridable
-//! with `ZEC_DATA_DIR` (then `<ZEC_DATA_DIR>/<npub>/`). Each directory holds:
+//! with `ZEC_DATA_DIR` (then `<ZEC_DATA_DIR>/<npub>/`). It holds:
 //!
-//! - `data.sqlite`     — `zcash_client_sqlite::WalletDb`
-//! - `blockmeta.sqlite` + `blocks/` — `FsBlockDb` compact-block cache
-//!   (plaintext; public chain data)
+//! - `wallet/` — the wallet's data directory: its config, its
+//!   passphrase-encrypted `keys.toml`, and its wallet database and block
+//!   cache (see [`crate::wallet`]).
+//! - `data.sqlite`, `blockmeta.sqlite`, `blocks/` — left by the older
+//!   owallet Zcash wallet. Only the birthday is read from `data.sqlite`, so the new
+//!   wallet scans from the same height; the files can be deleted afterwards.
 //!
 //! Proving parameters are bundled into the binary, so nothing is downloaded.
 
@@ -16,8 +19,8 @@ use std::path::{Path, PathBuf};
 
 use crate::error::ZcashError;
 
-pub(crate) const DATA_DB: &str = "data.sqlite";
-pub(crate) const BLOCKS_FOLDER: &str = "blocks";
+/// The wallet database an older owallet kept in the Zcash dir itself.
+const LEGACY_DATA_DB: &str = "data.sqlite";
 /// Subdirectory of the per-wallet state dir that holds the librustzcash files.
 const ZCASH_SUBDIR: &str = "zcash";
 
@@ -39,12 +42,23 @@ pub fn data_dir_for(npub: &str) -> Result<PathBuf, ZcashError> {
     Ok(dir)
 }
 
-pub(crate) fn data_db_path(dir: &Path) -> PathBuf {
-    dir.join(DATA_DB)
-}
-
-pub(crate) fn blocks_dir(dir: &Path) -> PathBuf {
-    dir.join(BLOCKS_FOLDER)
+/// The birthday height recorded by an older owallet's wallet database in
+/// `dir`, if there is one. Read-only; never fails (no answer is `None`).
+pub(crate) fn legacy_birthday(dir: &Path) -> Option<u32> {
+    let path = dir.join(LEGACY_DATA_DB);
+    if !path.exists() {
+        return None;
+    }
+    let conn = rusqlite::Connection::open_with_flags(
+        &path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .ok()?;
+    conn.query_row("SELECT MIN(birthday_height) FROM accounts", [], |row| {
+        row.get::<_, Option<u32>>(0)
+    })
+    .ok()
+    .flatten()
 }
 
 /// Validate an npub so it's a safe single path component: ASCII alphanumeric
@@ -64,7 +78,7 @@ fn sanitize_npub(npub: &str) -> Result<&str, ZcashError> {
 }
 
 #[cfg(unix)]
-fn set_dir_private(p: &Path) {
+pub(crate) fn set_dir_private(p: &Path) {
     use std::os::unix::fs::PermissionsExt;
     if let Ok(meta) = std::fs::metadata(p) {
         let mut perms = meta.permissions();
@@ -74,7 +88,7 @@ fn set_dir_private(p: &Path) {
 }
 
 #[cfg(not(unix))]
-fn set_dir_private(_p: &Path) {}
+pub(crate) fn set_dir_private(_p: &Path) {}
 
 #[cfg(test)]
 mod tests {
@@ -114,5 +128,18 @@ mod tests {
 
         std::env::remove_var("ZEC_DATA_DIR");
         std::env::remove_var("OWALLET_HOME");
+    }
+
+    #[test]
+    fn legacy_birthday_reads_old_wallet_db() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(legacy_birthday(tmp.path()), None);
+        let conn = rusqlite::Connection::open(tmp.path().join(LEGACY_DATA_DB)).unwrap();
+        conn.execute_batch("CREATE TABLE accounts (id INTEGER, birthday_height INTEGER);")
+            .unwrap();
+        assert_eq!(legacy_birthday(tmp.path()), None);
+        conn.execute("INSERT INTO accounts VALUES (1, 3100000)", [])
+            .unwrap();
+        assert_eq!(legacy_birthday(tmp.path()), Some(3_100_000));
     }
 }

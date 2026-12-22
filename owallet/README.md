@@ -6,7 +6,7 @@ day-to-day wallet management, an OAuth 2.0 Authorization Server so MCP
 clients can authenticate against it, and a thin CLI for everything else.
 Native USDC send on Base (and a handful of other EVM chains) is built in,
 plus shielded **Zcash (Orchard-only)** receive / sync / balance / send via
-librustzcash.
+the zecd wallet library, embedded in-process.
 
 This directory (`owallet/` in the `norm` repository) is the standalone
 home of the workspace that started life as the `owallet-rs/`
@@ -35,8 +35,8 @@ owallet/
                       OAuth 2.0 PKCE helpers
     owallet-evm/      ERC-20 USDC transfer + balance via alloy
     owallet-zcash/    Orchard-only Zcash wallet (receive/sync/balance/send)
-                      via librustzcash; data in the per-wallet state dir
-                      (<data dir>/<npub>/zcash/, 0700; plaintext, like zkv)
+                      on the zecd wallet library, embedded; data in the
+                      per-wallet state dir (<data dir>/<npub>/zcash/, 0700)
     owallet-mcp/      Hand-rolled JSON-RPC 2.0 MCP transport + tool registry
                       (the tools mirror wallet_mcp/server.py; get_order
                       reads through the local purchase cache)
@@ -421,7 +421,7 @@ Every command accepts `--prod` (built-in production defaults) or
 | `EVM_NETWORK` | `eip155:8453` (Base mainnet) | chain table lookup |
 | `ZEC_NETWORK` | `mainnet` | `sync`, `send --asset zec`, MCP `send_zcash`/`sync_zcash` |
 | `ZEC_LIGHTWALLETD_URL` | `zecrocks` | lightwalletd operator alias or `host:port` |
-| `ZEC_DATA_DIR` | `<data dir>/<npub>/zcash` | override base for librustzcash's per-wallet data (else the #310 per-wallet state dir) |
+| `ZEC_DATA_DIR` | `<data dir>/<npub>/zcash` | override base for the Zcash wallet's per-wallet data (else the #310 per-wallet state dir) |
 
 ## Architecture notes
 
@@ -455,13 +455,13 @@ provider fillers auto-populate nonce / gas / EIP-1559 fees. The supported chains
 Polygon, and Arbitrum One — the USDC contract address and decimals per
 chain are hard-coded in `owallet-evm::chains`.
 
-**Zcash send.** `send_zcash` (CLI `send --asset zec` + MCP tool) derives the
-Orchard spending key from the same BIP-39 seed, syncs against lightwalletd,
-then builds a ZIP-321 / ZIP-317 Orchard transfer with bundled proving params
-(`owallet-zcash`). librustzcash keeps its own sqlite wallet DB in the wallet's
-per-`npub` state directory (`<data dir>/<npub>/zcash/`, `0700`), stored
-unencrypted like the zkv reference — it holds the Unified *viewing* key + note
-metadata, which can't spend (the seed stays in owallet's encrypted DB). The MCP
+**Zcash send.** `send_zcash` (CLI `send --asset zec` + MCP tool) runs the zecd
+wallet library inside owallet: it catches the wallet up with lightwalletd, then
+sends a ZIP-321 / ZIP-317 Orchard transfer, with the consensus branch of
+whichever network upgrade is active (NU7 and NU8 included). The wallet lives in
+the per-`npub` state directory (`<data dir>/<npub>/zcash/wallet/`, `0700`). Its
+copy of the seed is encrypted with a passphrase derived from the seed in
+owallet's encrypted DB, and it is unlocked only for the moment of a send. The MCP
 `buy` flow pays with ZEC automatically when Overpay returns an Orchard UA + ZEC amount.
 
 ## Migrating from the Python implementation

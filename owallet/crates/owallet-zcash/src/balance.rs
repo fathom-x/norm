@@ -1,9 +1,10 @@
-//! Wallet balance, read from the encrypted `data.sqlite`. No network access —
-//! call [`crate::sync::sync`] first to bring the wallet up to the chain tip.
+//! Wallet balance, read from the wallet's database. No network access: call
+//! [`crate::sync`] first to bring the wallet up to the chain tip.
 
-use zcash_client_backend::data_api::{wallet::ConfirmationsPolicy, WalletRead};
+use rosed::wallet::read::{self, AccountScope};
+use zcash_client_backend::data_api::wallet::ConfirmationsPolicy;
 
-use crate::{db::open_wallet_db, error::ZcashError, network::Network, paths::data_db_path};
+use crate::{error::ZcashError, network::Network, wallet};
 
 /// Zatoshi balances for the wallet's account.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -16,61 +17,52 @@ pub struct ZecBalance {
     pub pending_zat: u64,
 }
 
-/// Compute the wallet's balance from local state. Returns all-zero if the
-/// wallet has never been synced (no summary yet).
-pub fn zec_balance(dir: &std::path::Path, network: Network) -> Result<ZecBalance, ZcashError> {
-    // Never synced: no wallet DB on disk yet. Report zero rather than
-    // creating an empty file or erroring.
-    if !data_db_path(dir).exists() {
-        return Ok(ZecBalance::default());
-    }
-    let db = open_wallet_db(dir, network)?;
-    let Some(summary) = db
-        .get_wallet_summary(ConfirmationsPolicy::default())
-        .map_err(|e| ZcashError::backend(format!("{e:?}")))?
-    else {
+/// Compute the wallet's balance from local state. All zero if the wallet has
+/// never been created or synced. Never creates a file.
+pub fn zec_balance(dir: &std::path::Path, _network: Network) -> Result<ZecBalance, ZcashError> {
+    let Some(config) = wallet::existing_config(dir)? else {
         return Ok(ZecBalance::default());
     };
-
-    let mut out = ZecBalance::default();
-    for b in summary.account_balances().values() {
-        out.total_zat += u64::from(b.total());
-        let orchard = b.orchard_balance();
-        out.spendable_zat += u64::from(orchard.spendable_value());
-        out.pending_zat += u64::from(orchard.value_pending_spendability())
-            + u64::from(orchard.change_pending_confirmation());
+    let Some(entry) = config.wallets.get(wallet::WALLET) else {
+        return Ok(ZecBalance::default());
+    };
+    let engine_dir = entry.engine_dir();
+    if !engine_dir.join("data.sqlite").exists() {
+        return Ok(ZecBalance::default());
     }
-    Ok(out)
+    let info = read::balance(
+        config.network,
+        &engine_dir,
+        AccountScope::Any,
+        ConfirmationsPolicy::default(),
+    )
+    .map_err(|e| ZcashError::backend(format!("{e:#}")))?;
+    let pending = info.pending + info.immature;
+    Ok(ZecBalance {
+        total_zat: info.total_spendable + pending,
+        spendable_zat: info.orchard_spendable,
+        pending_zat: pending,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zcash_client_sqlite::wallet::init::init_wallet_db;
 
-    // No network: exercises the DB open + the "never synced / no summary yet"
-    // zero paths.
     #[test]
-    fn balance_is_zero_before_and_after_empty_init() {
+    fn balance_is_zero_before_the_wallet_exists() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path();
-
-        // No data.sqlite on disk yet -> zero, and no file is created.
         assert_eq!(
-            zec_balance(dir, Network::Main).unwrap(),
+            zec_balance(tmp.path(), Network::Main).unwrap(),
             ZecBalance::default()
         );
-        assert!(!crate::paths::data_db_path(dir).exists());
+        // Nothing was written.
+        assert!(std::fs::read_dir(tmp.path()).unwrap().next().is_none());
 
-        // Initialize an empty (account-less) wallet DB -> still zero
-        // (get_wallet_summary returns None).
-        {
-            let mut db = crate::db::open_wallet_db(dir, Network::Main).unwrap();
-            init_wallet_db(&mut db, None).unwrap();
-        }
-        assert!(crate::paths::data_db_path(dir).exists());
+        // Configured but never created: still zero.
+        wallet::config(tmp.path(), Network::Main, "zecrocks").unwrap();
         assert_eq!(
-            zec_balance(dir, Network::Main).unwrap(),
+            zec_balance(tmp.path(), Network::Main).unwrap(),
             ZecBalance::default()
         );
     }

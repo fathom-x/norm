@@ -73,17 +73,17 @@ pub fn run(
         println!("  zcash:   {ua}");
     }
 
-    // If the user supplied a birthday, provision the librustzcash wallet DB
-    // now so the first sync scans from that height (recovering older Orchard
+    // If the user supplied a birthday, create the Zcash wallet now so the first sync scans from that height (recovering older Orchard
     // funds). Requires network; a failure is non-fatal — the address is
     // already saved and a later `owallet sync` will provision from the tip.
     if let Some(height) = zec_birthday {
-        if let Ok(seed) = bip39_seed_from_stored(&stored_seed) {
+        if bip39_seed_from_stored(&stored_seed).is_ok() {
             match (zcash::network(), zcash::data_dir(&npub)) {
                 (Ok(network), Ok(dir)) => {
                     let lwd = zcash::lightwalletd();
                     match block_on(async {
-                        owallet_zcash::init_account(&dir, network, &lwd, &seed, Some(height)).await
+                        owallet_zcash::init_account(&dir, network, &lwd, &stored_seed, Some(height))
+                            .await
                     }) {
                         Ok(_) => println!("  zcash birthday set to height {height}"),
                         Err(e) => eprintln!("(could not set Zcash birthday now: {e})"),
