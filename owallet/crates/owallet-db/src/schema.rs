@@ -128,7 +128,7 @@ const MIGRATIONS: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS idx_purchases_npub_cached ON purchases(npub, cached_at DESC)",
     // Orchard Unified Address for Zcash. Plaintext, non-secret metadata
     // (like `address`); lets the dashboard/CLI/MCP show the receive address
-    // without opening the librustzcash wallet DB. Absent in Python DBs.
+    // without opening the Zcash wallet database. Absent in Python DBs.
     "ALTER TABLE wallets ADD COLUMN zcash_address TEXT",
     "CREATE TABLE IF NOT EXISTS provider_keys (
         id         TEXT PRIMARY KEY,

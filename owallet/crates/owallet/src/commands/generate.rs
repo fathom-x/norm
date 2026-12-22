@@ -58,8 +58,8 @@ pub fn run(words: u8) -> Result<()> {
     if db.read_default_npub()?.is_none() {
         db.write_default_npub(&npub)?;
     }
-    // Derive + cache the Orchard receive address (offline). The librustzcash
-    // wallet DB itself is created lazily on the first `owallet sync`.
+    // Derive + cache the Orchard receive address (offline). The wallet's own
+    // database is created lazily on the first `owallet sync`.
     let zcash_ua = store_orchard_ua(&db, &npub, &phrase);
     drop(db); // wipe the in-memory key as soon as possible
 

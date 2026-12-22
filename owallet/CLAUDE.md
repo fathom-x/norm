@@ -26,7 +26,7 @@ crates/
   owallet-config/   .owallet dotenv resolution, --prod/--dev/--staging
   owallet-overpay/  owallet's adapter over overpay-sdk (raw passthroughs, compat models)
   owallet-evm/      alloy 1.x wrapper (ERC-20 USDC + chain table)
-  owallet-zcash/    librustzcash wrapper (Orchard-only: receive/sync/balance/send)
+  owallet-zcash/    the zecd wallet library, embedded (Orchard-only: receive/sync/balance/send)
   owallet-mcp/      JSON-RPC 2.0 MCP transport + tool registry
   owallet-http/     axum router: dashboard + OAuth AS + /mcp mount
   owallet/          binary crate (clap CLI)
@@ -436,55 +436,48 @@ TMP=$(mktemp -d) OWALLET_PASSWORD=pw OWALLET_DB_PATH=$TMP/test.db \
 
 ## Zcash (owallet-zcash)
 
-- **Orchard-only, librustzcash.** Adapted from `zecrocks/zkv`
-  (`/home/user/zkv`). Receive = an Orchard-only Unified Address derived
-  from the same BIP-39 seed (`owallet_crypto::bip39_seed_from_stored` →
-  `UnifiedSpendingKey::from_seed` → `default_address(UnifiedAddressRequest::ORCHARD)`).
-  Send = ZIP-321 propose/create with `StandardFeeRule::Zip317`,
-  `ShieldedPool::Orchard`, `LocalTxProver::bundled()`.
+- **Orchard-only, on the zecd wallet library.** `owallet-zcash` embeds zecd's
+  wallet in-process (`rosed` crate, `default-features = false, features =
+  ["zcash"]`: no RPC server, no daemon). zecd follows Zcash's network upgrades
+  (NU7, NU8), which the upstream librustzcash crates owallet used before did
+  not, so sends after NU7 used the wrong consensus branch. Receive is still an
+  Orchard-only Unified Address derived by owallet itself
+  (`owallet_crypto::bip39_seed_from_stored` → `UnifiedSpendingKey::from_seed`,
+  account 0); the wallet restores the same phrase with an empty BIP-39
+  passphrase and account 0, so the addresses match (tests hold it).
 
-- **Data files live in the wallet's #310 per-`npub` state dir.**
-  `owallet_zcash::data_dir_for(npub)` → `<data dir>/<npub>/zcash/` (`0700`),
-  rooted at `owallet_db::wallet_state_dir(npub)` (owallet-zcash depends on
-  owallet-db for this). `OWALLET_HOME` relocates the whole data dir;
-  `ZEC_DATA_DIR` overrides just the Zcash base (`<ZEC_DATA_DIR>/<npub>/`). So a
-  backup of the owallet data dir captures the wallet DB + order cache + Zcash
-  state together. The wallet
-  DB (`data.sqlite`) is stored **unencrypted** (rusqlite `bundled`, no
-  SQLCipher/OpenSSL — keeps the static-musl release binary clean; matches
-  zkv's posture). It holds the account's Unified *Full Viewing* Key + note
-  metadata — privacy-sensitive but not spend-capable (the spending key is
-  derived on demand from the seed in owallet's encrypted DB), and it sits in
-  a `0700` dir. So `sync`/`zec_balance`/`open_wallet_db` take no seed — only
-  `send_zcash` and account init need it (spending key / `create_account`).
-  Proving params are bundled (`zcash_proofs/bundled-prover`) — nothing
-  downloaded, but the binary + build time grow noticeably.
+- **Layout.** `data_dir_for(npub)` → `<data dir>/<npub>/zcash/` (`0700`, under
+  `owallet_db::wallet_state_dir`; `OWALLET_HOME` / `ZEC_DATA_DIR` as before).
+  Inside it, `owallet-zcash.toml` (rewritten on every call from the network and
+  lightwalletd) and `wallet/` (zecd's datadir, wallet `owallet`: `keys.toml` and
+  the engine's sqlite). A wallet from the older owallet (`data.sqlite` in the
+  zcash dir) is left in place: a new wallet is made beside it and rescans from
+  the birthday the old DB recorded (`paths::legacy_birthday`).
 
-- **Non-Send futures behind axum.** librustzcash futures hold non-`Send`
-  state (the rusqlite `WalletDb`, gRPC client, prover) across awaits, so
-  they can't be awaited directly inside an axum (`Send`-future) handler.
-  The MCP tools and the HTTP dashboard run them via `spawn_blocking` + a
-  per-call current-thread runtime (`tools::blocking_zcash`,
-  `dashboard/send::send_zec`). The CLI uses `block_on` (current-thread,
-  `enable_all`) so it's fine directly.
+- **Custody.** owallet's encrypted DB keeps the seed. zecd's `keys.toml` holds
+  the mnemonic encrypted with a passphrase of hex(HMAC-SHA256(seed, "owallet
+  zcash wallet passphrase v1")) (`wallet::passphrase_for`), `auto_unlock =
+  false`, so the wallet starts locked; `send_zcash` unlocks it (`walletpassphrase`,
+  at most `UNLOCK_SECS`) only to send and locks it again. Sync and balance need
+  no seed; `init_account` takes the stored mnemonic.
 
-- **Version pins.** The `zcash_*` set is a lockstep release train pinned
-  to zkv's versions (do not mix minors); currently `zcash_client_backend
-  0.24` / `zcash_client_sqlite 0.22`. (0.23 pinned `time-core =0.1.2`, which
-  held the workspace on `time =0.3.37`; 0.24 dropped that pin.) The zcash
-  crates also pin a `digest 0.11` pre-release (via `zcash_script` → `bip32`),
-  which holds alloy-core at 1.5 — see the `alloy-sol-type-parser` note in
-  `owallet-evm/Cargo.toml`. And
-  `zcash_client_sqlite` needs `rusqlite 0.37`, so the workspace bumped off
-  0.31 — there can be only one `libsqlite3-sys` (`links = "sqlite3"`).
-  owallet-zcash's rusqlite enables `bundled-sqlcipher` (links system
-  OpenSSL); features unify across the shared `libsqlite3-sys`.
+- **Runtimes.** zecd's node needs a multi-thread tokio runtime and takes an
+  exclusive lock on its datadir, while the CLI, MCP tools
+  (`tools::blocking_zcash`) and dashboard (`dashboard/send::send_zec`) use
+  current-thread runtimes. So every operation goes through `wallet::run`: its
+  own multi-thread runtime on a fresh thread, one at a time per process.
+  Sync and send start the node, wait for `waitforsync`, act, and shut it down.
+  Balance reads the engine's sqlite offline (`rosed::wallet::read::balance`).
 
-- **Sandbox can't reach lightwalletd.** gRPC-over-TLS to `zec.rocks:443`
-  fails under the egress-inspection CA exactly like reqwest (see below), so
-  live `sync`/`send` only work outside the sandbox or against a local
-  plaintext lightwalletd. Offline paths (UA derivation, balance read,
-  data-dir layout, amount formatting) are unit-tested and do work in-sandbox.
+- **Version pins.** `rosed 0.13` brings the `zakura-*` forks of librustzcash
+  (`zcash_*` dependency keys renamed with `package = "zakura-…"`), and MSRV
+  1.97. Keep owallet-zcash's direct `zakura-*` deps on the versions `rosed`
+  uses. Only one `libsqlite3-sys` may exist (`links = "sqlite3"`), so
+  `rusqlite` stays on the version zecd's wallet uses.
+
+- **Testing against a network.** `cargo test -p owallet-zcash -- --ignored`
+  creates and syncs a wallet against testnet (`OWALLET_TEST_LIGHTWALLETD`,
+  default `testnet.zec.rocks:443`); this works from the cloud sandbox.
 
 ## API quirks that cost me time
 

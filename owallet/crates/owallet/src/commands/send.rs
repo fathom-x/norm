@@ -73,12 +73,9 @@ fn send_zec(to: &str, amount_zec: f64) -> Result<()> {
     let dir = zcash::data_dir(&npub)?;
 
     println!(
-        "Syncing Zcash wallet on {} before sending …",
+        "Syncing the Zcash wallet on {} and sending {amount_zec} ZEC to {to} …",
         network.name()
     );
-    block_on(async { owallet_zcash::sync(&dir, network, &lwd).await })?;
-
-    println!("Sending {amount_zec} ZEC to {to} …");
     let outcome = block_on(async {
         owallet_zcash::send_zcash(&dir, network, &lwd, &seed, to, amount_zec).await
     })?;

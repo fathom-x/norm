@@ -1,11 +1,12 @@
-//! Orchard-only Zcash wallet backend for owallet, built on librustzcash.
+//! Orchard-only Zcash wallet backend for owallet, on the zecd wallet library
+//! embedded in-process (see `wallet`).
 //!
 //! Mirrors the shape of `owallet-evm`: a small set of free functions the
 //! CLI / MCP / HTTP layers call to receive, sync, show a balance, and send.
 //! State lives in a per-wallet directory alongside the owallet DB (see
-//! [`paths::data_dir_for`]); the privacy-sensitive wallet DB is encrypted at
-//! rest with a seed-derived SQLCipher key (see `db`). Proving parameters are
-//! bundled into the binary, so nothing is downloaded at runtime.
+//! `data_dir_for`). The wallet's copy of the seed is encrypted with a
+//! passphrase only owallet's seed can produce. Proving parameters are bundled
+//! into the binary, so nothing is downloaded at runtime.
 //!
 //! Typical flow:
 //! 1. At wallet creation, derive the receive address with
@@ -14,10 +15,9 @@
 //! 3. [`sync`] scans the chain; [`zec_balance`] reports the balance.
 //! 4. [`send_zcash`] builds, proves, signs, and broadcasts a payment.
 
+mod account;
 mod amount;
 mod balance;
-mod data;
-mod db;
 mod error;
 mod keys;
 mod network;
@@ -25,10 +25,11 @@ mod paths;
 mod remote;
 mod send;
 mod sync;
+mod wallet;
 
+pub use account::init_account;
 pub use amount::{format_zec, parse_zec_to_zat, COIN};
 pub use balance::{zec_balance, ZecBalance};
-pub use data::init_account;
 pub use error::ZcashError;
 pub use keys::{is_zcash_address, orchard_ua_from_seed};
 pub use network::Network;

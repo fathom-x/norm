@@ -55,6 +55,14 @@
     "operation": "loadCoreCredits",
     "status": 201
   },
+  "merchant_credits_load_zcash.json": {
+    "operation": "loadCoreCreditsZcash",
+    "status": 201
+  },
+  "merchant_credits_allowance_address.json": {
+    "operation": "getAllowanceAddress",
+    "status": 200
+  },
   "merchant_credits_redeem.json": {
     "operation": "redeemMerchantCredits",
     "status": 200
