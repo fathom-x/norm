@@ -4382,7 +4382,7 @@ checksum = "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e"
 
 [[package]]
 name = "overpay-nip98"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "base64 0.22.1",
  "hex",
@@ -4396,7 +4396,7 @@ dependencies = [
 
 [[package]]
 name = "overpay-sdk"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -4416,14 +4416,14 @@ dependencies = [
 
 [[package]]
 name = "overpay-sdk-codegen"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "owallet"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "assert_cmd",
  "axum",
@@ -4463,7 +4463,7 @@ dependencies = [
 
 [[package]]
 name = "owallet-config"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "dotenvy",
  "tempfile",
@@ -4472,7 +4472,7 @@ dependencies = [
 
 [[package]]
 name = "owallet-crypto"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -4496,7 +4496,7 @@ dependencies = [
 
 [[package]]
 name = "owallet-db"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "hex",
  "owallet-crypto",
@@ -4514,7 +4514,7 @@ dependencies = [
 
 [[package]]
 name = "owallet-evm"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "alloy",
  "alloy-sol-type-parser",
@@ -4530,7 +4530,7 @@ dependencies = [
 
 [[package]]
 name = "owallet-http"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "askama",
  "axum",
@@ -4566,7 +4566,7 @@ dependencies = [
 
 [[package]]
 name = "owallet-mcp"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-stream",
  "axum",
@@ -4597,7 +4597,7 @@ dependencies = [
 
 [[package]]
 name = "owallet-overpay"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "base64 0.22.1",
  "overpay-sdk",
@@ -4612,7 +4612,7 @@ dependencies = [
 
 [[package]]
 name = "owallet-zcash"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "anyhow",
  "bip0039",
