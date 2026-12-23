@@ -342,10 +342,10 @@ before it exits and locks the wallet; off by default, `30m` or `2h` turns
 it on), `NORMAN_KEYCHAIN=0` (never use the OS keychain for the wallet
 password).
 
-**No wallet password, no auto-lock** (management, 2026-12-18: the wallet
-only spends credits for now, and an unattended `/loop` must never stall
-because the wallet locked). A new wallet is set up under a random password
-Norman generates and keeps in the OS keychain (`src/norm/keychain.ts`,
+**No wallet password, no auto-lock** (decided 2026-12-18: the wallet
+holds only spendable credits today, and a locked wallet would stop
+scheduled work with nobody there to unlock it). A new wallet is set up
+under a random password Norman generates and keeps in the OS keychain (`src/norm/keychain.ts`,
 `WalletKeychain`, over `Bun.secrets`: macOS Keychain, Secret Service,
 Windows Credential Manager; service `norman-owallet`, one entry per wallet
 DB path), written before `owallet init`. Only where there is no keychain (a

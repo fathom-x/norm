@@ -520,9 +520,10 @@ export async function recordOverpayAuthorized(authorized: boolean): Promise<void
 
 /**
  * The wallet password Norman keeps for the wallet, so nobody types one
- * (management, 2026-12-18: no password friction, no auto-lock; the wallet
- * only spends credits for now, and an unattended `/loop` must never stall
- * because the wallet locked). Every launch, TTY or not, reads it into
+ * (decided 2026-12-18: the wallet holds only spendable credits today, so
+ * opening it unasked and leaving it open is worth the weaker protection, and
+ * a locked wallet would stop scheduled work with nobody there to unlock it).
+ * Every launch, TTY or not, reads it into
  * `OWALLET_PASSWORD` (`applyAutoSetupPassword`); an exported
  * `OWALLET_PASSWORD` always wins.
  *
@@ -1231,12 +1232,12 @@ function binaryVersion(bin: string): Promise<string | undefined> {
 
 /**
  * How long a serve Norman starts may sit with no requests before it exits and
- * so locks the wallet (fathom-x/norm#25). Off by default since management's
- * call of 2026-12-18 (no auto-lock): a locked wallet stalled unattended work
- * such as a `/loop` checking a server every hour, so the serve runs until
- * stopped. `NORMAN_OWALLET_IDLE_TIMEOUT` (`30m`, `2h`, ...) turns the lock back
- * on; `0` or `off` is the default. The serve is shared and outlives Norman,
- * which never kills it.
+ * so locks the wallet (fathom-x/norm#25). Off by default (decided
+ * 2026-12-18): scheduled work such as a `/loop` has nobody there to unlock
+ * the wallet again, so the serve runs until stopped.
+ * `NORMAN_OWALLET_IDLE_TIMEOUT` (`30m`, `2h`, ...) turns the lock back on;
+ * `0` or `off` is the default. The serve is shared and outlives Norman, which
+ * never kills it.
  */
 export function idleTimeout(): string | undefined {
   const value = process.env.NORMAN_OWALLET_IDLE_TIMEOUT?.trim()
