@@ -1074,3 +1074,35 @@ fn provider_key_spend_written_in_cents_before_the_upgrade_carries_over() {
     let row = db.read_provider_key(&key.id).unwrap().unwrap();
     assert_eq!(row.spent_today_usd_micros(), c(250) + 1);
 }
+
+#[test]
+fn a_refresh_without_the_words_keeps_the_cached_prompt_and_reply() {
+    let t = fresh("pw");
+    t.db.upsert_purchase(
+        "npub1",
+        &json!({"order_id": "o1", "fulfillment_status": "delivered", "buyer_note": "the prompt",
+                "delivered_content": "the reply", "delivered_content_type": "text/plain"}),
+    )
+    .unwrap();
+    // Later the marketplace returns the same order without its words.
+    t.db.upsert_purchase(
+        "npub1",
+        &json!({"order_id": "o1", "fulfillment_status": "delivered", "buyer_note": null,
+                "delivered_content": null}),
+    )
+    .unwrap();
+    let record = t.db.read_purchase("npub1", "o1").unwrap().unwrap();
+    assert_eq!(record.delivered_content.as_deref(), Some("the reply"));
+    assert_eq!(record.delivered_content_type.as_deref(), Some("text/plain"));
+    assert_eq!(record.snapshot["buyer_note"], "the prompt");
+    assert_eq!(record.snapshot["delivered_content"], "the reply");
+
+    // New words still replace old ones.
+    t.db.upsert_purchase(
+        "npub1",
+        &json!({"order_id": "o1", "fulfillment_status": "delivered", "delivered_content": "newer"}),
+    )
+    .unwrap();
+    let record = t.db.read_purchase("npub1", "o1").unwrap().unwrap();
+    assert_eq!(record.delivered_content.as_deref(), Some("newer"));
+}

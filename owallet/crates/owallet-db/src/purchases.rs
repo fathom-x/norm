@@ -154,7 +154,12 @@ pub(crate) fn upsert(base: &Path, npub: &str, order: &Value, now: i64) -> Result
         return Ok(None);
     };
 
-    let row = row_from_order(order, order_id.clone(), now);
+    let mut row = row_from_order(order, order_id.clone(), now);
+    if let Ok(existing) = std::fs::read(&path) {
+        if let Ok(previous) = serde_json::from_slice::<PurchaseRow>(&existing) {
+            keep_cached_words(&mut row, &previous);
+        }
+    }
     let bytes = serde_json::to_vec(&row)?;
 
     if let Some(dir) = path.parent() {
@@ -164,6 +169,38 @@ pub(crate) fn upsert(base: &Path, npub: &str, order: &Value, now: i64) -> Result
     std::fs::write(&tmp, &bytes)?;
     std::fs::rename(&tmp, &path)?;
     Ok(Some(order_id))
+}
+
+/// Overpay keeps a turn's words (the prompt in `buyer_note`, the reply in
+/// `delivered_content`) for a limited time, then returns the order without
+/// them. This cache is the buyer's own copy, so a refresh that comes back
+/// without them keeps what was cached before.
+fn keep_cached_words(row: &mut PurchaseRow, previous: &PurchaseRow) {
+    if row.delivered_content.is_none() && row.delivered_content_url.is_none() {
+        if let Some(content) = previous.delivered_content.clone() {
+            row.delivered_content = Some(content);
+            row.delivered_content_type = row
+                .delivered_content_type
+                .clone()
+                .or_else(|| previous.delivered_content_type.clone());
+            if let Some(snapshot) = row.snapshot.as_object_mut() {
+                if snapshot.get("delivered_content").is_none_or(Value::is_null) {
+                    if let Some(old) = previous.snapshot.get("delivered_content") {
+                        snapshot.insert("delivered_content".into(), old.clone());
+                    }
+                }
+            }
+        }
+    }
+    let note_missing = row.snapshot.get("buyer_note").is_none_or(Value::is_null);
+    if note_missing {
+        if let (Some(snapshot), Some(old)) = (
+            row.snapshot.as_object_mut(),
+            previous.snapshot.get("buyer_note").filter(|v| !v.is_null()),
+        ) {
+            snapshot.insert("buyer_note".into(), old.clone());
+        }
+    }
 }
 
 /// Read and parse every cached order for `npub`. Missing dir → empty.

@@ -60,9 +60,9 @@ pub use client::{
 pub use delivery::DeliveredContent;
 pub use error::{describe_body, ApiError, Error};
 pub use generated::{
-    CreditTransactionType, ErrorCode, FulfillmentStatus, PaymentOutcomeStatus, PaymentStatus,
-    PricingMode, RedemptionStatus, RefundStatus, RejectionReason, ServiceLeaseStatus,
-    SpendAuthorizationStatus, OPERATIONS,
+    CoinAmountStatus, CoinPaymentStatus, CreditTransactionType, ErrorCode, FulfillmentStatus,
+    PaymentCurrency, PaymentOutcomeStatus, PaymentStatus, PricingMode, RedemptionStatus,
+    RefundStatus, RejectionReason, ServiceLeaseStatus, SpendAuthorizationStatus, OPERATIONS,
 };
 pub use operations::{Audience, Operation};
 pub use pkce::Pkce;

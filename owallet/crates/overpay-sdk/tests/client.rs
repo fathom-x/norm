@@ -10,7 +10,7 @@ use overpay_sdk::flows::{
 use overpay_sdk::testing::{fixture, listing_with, order_with, FakeOverpay};
 use overpay_sdk::{
     Auth, Client, CreateOrder, Error, ErrorCode, FulfillmentStatus, ListingQuery, Nip98Signer,
-    OrderQuery, RetryPolicy, SecretKey,
+    OrderQuery, PaymentCurrency, RetryPolicy, SecretKey,
 };
 use serde_json::{json, Value};
 use wiremock::matchers::{body_json, header, header_exists, method, path, query_param};
@@ -726,6 +726,38 @@ async fn the_waiter_inlines_offloaded_text() {
         .await
         .unwrap();
     assert_eq!(done.snapshot["data"]["delivered_content"], "hello");
+}
+
+#[tokio::test]
+async fn direct_payment_waits_for_payment_without_waiting_for_delivery() {
+    let fake = FakeOverpay::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1/orders/o1/payment"))
+        .and(body_json(json!({"currency":"usdc_base"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("orders_payment")))
+        .expect(1)
+        .mount(fake.server())
+        .await;
+    let client = fake.client();
+    let auth = Auth::Bearer("t");
+    let payment = client
+        .orders()
+        .request_payment("o1", PaymentCurrency::UsdcBase, auth)
+        .await
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(payment.amount, fixture("orders_payment")["data"]["amount"]);
+    fake.mount_order(order_with(json!({
+        "id": "o1", "payment_status": "paid", "fulfillment_status": "pending"
+    })))
+    .await;
+    let done = OrderWaiter::for_payment(&client, "o1", auth)
+        .timeout(Duration::from_secs(1))
+        .wait()
+        .await
+        .unwrap();
+    assert_eq!(done.state, WaitState::Done);
 }
 
 #[tokio::test]

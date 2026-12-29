@@ -19,6 +19,8 @@ pub enum Until {
     /// This fulfillment status — or any terminal one, which ends the wait
     /// too (an order can skip straight past the target to `delivered`).
     Status(FulfillmentStatus),
+    /// Payment settled, expired or cancelled.
+    Payment,
 }
 
 /// How an [`OrderWaiter`] decides it is out of time.
@@ -120,6 +122,14 @@ impl<'a> OrderWaiter<'a> {
             resolve_delivered: true,
             deadline: Deadline::Elapsed,
         }
+    }
+
+    /// Watch payment for up to 15 minutes, polling every five seconds.
+    pub fn for_payment(client: &'a Client, order_id: impl Into<String>, auth: Auth<'a>) -> Self {
+        Self::new(client, order_id, auth)
+            .until(Until::Payment)
+            .poll_interval(Duration::from_secs(5))
+            .timeout(Duration::from_secs(15 * 60))
     }
 
     #[must_use]
@@ -231,7 +241,7 @@ impl<'a> OrderWaiter<'a> {
             };
             st.buffer.fill(&mut snapshot);
             let elapsed = st.start.elapsed();
-            let state = if w.reached(fulfillment_status(&snapshot)) {
+            let state = if w.reached(&snapshot) {
                 WaitState::Done
             } else if w.out_of_time(elapsed) {
                 WaitState::TimedOut
@@ -318,8 +328,15 @@ impl<'a> OrderWaiter<'a> {
         }
     }
 
-    fn reached(&self, status: Option<&str>) -> bool {
-        let Some(status) = status.map(FulfillmentStatus::from) else {
+    fn reached(&self, snapshot: &Value) -> bool {
+        if matches!(self.until, Until::Payment) {
+            let order = snapshot.get("data").unwrap_or(snapshot);
+            return matches!(
+                order["payment_status"].as_str(),
+                Some("paid" | "expired" | "cancelled")
+            );
+        }
+        let Some(status) = fulfillment_status(snapshot).map(FulfillmentStatus::from) else {
             return false;
         };
         status.is_terminal() || matches!(&self.until, Until::Status(target) if *target == status)

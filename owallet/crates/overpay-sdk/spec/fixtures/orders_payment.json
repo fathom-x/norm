@@ -1,0 +1,13 @@
+{
+  "data": {
+    "currency": "usdc_base",
+    "amount": "10.0001",
+    "amount_usd_cents": 1000,
+    "expires_at": "2026-12-23T07:46:50.891Z",
+    "status": "pending",
+    "amount_status": "pending",
+    "confirmations": 0,
+    "required_confirmations": 3,
+    "address": "0x1111111111111111111111111111111111111111"
+  }
+}

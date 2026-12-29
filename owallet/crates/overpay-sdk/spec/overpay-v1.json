@@ -383,7 +383,7 @@
         ],
         "operationId": "createOrder",
         "summary": "Place an order, optionally paying for it with merchant credits",
-        "description": "`pay: \"merchant_credits\"` settles the new order in the same request;\nthe outcome is reported in the top-level `payment` key. A redemption\nfailure does not fail the create: the order is returned pending.\n\nMetered listings accept a buyer-set `authorization_cents` (within the\nlisting's bounds) or a `spend_authorization_id`; both require\n`pay: \"merchant_credits\"` and are all-or-nothing — if credits don't\ncover them the order is cancelled and the call answers 402\n`insufficient_credits`.\n\nSend an `Idempotency-Key` to make retries safe: a retry with the same\nkey and body replays the first response (marked\n`Idempotent-Replayed: true`) instead of placing a second order.\n\nA `request_quote` listing (see `Listing.listing_type`) has no price\nyet: the order is created `awaiting_quote` with no `payment` key,\nand `pay`, `authorization_cents` or `spend_authorization_id` answer\n422 `quote_required`. Wait for the seller's quote (`quote` on the\norder), then `POST /api/v1/orders/{id}/accept_quote` (or `PATCH\n.../checkout`, which accepts on the way) and pay with credits.\n\nA listing with a `checkout_schema` (`checkout_required`, e.g. a\nshipping address) must be checked out before payment: paying first\nfails with `checkout_incomplete` (reported in `payment` here, or as\na 422 from the redeem endpoint).\n\nA developer key may carry a spend limit (set on the account's\nDeveloper keys page). An order it can't cover is not paid: `payment`\nreports `failed` with `spend_limit_reached`, and an order with an\nauthorization is cancelled with a 402 `spend_limit_reached`.\n",
+        "description": "`pay: \"merchant_credits\"` settles the new order in the same request;\nthe outcome is reported in the top-level `payment` key. A redemption\nfailure does not fail the create: the order is returned pending.\n\nMetered listings accept a buyer-set `authorization_cents` (within the\nlisting's bounds) or a `spend_authorization_id`; both require\n`pay: \"merchant_credits\"` and are all-or-nothing — if credits don't\ncover them the order is cancelled and the call answers 402\n`insufficient_credits`.\n\nSend an `Idempotency-Key` to make retries safe: a retry with the same\nkey and body replays the first response (marked\n`Idempotent-Replayed: true`) instead of placing a second order.\n\nA `request_quote` listing (see `Listing.listing_type`) has no price\nyet: the order is created `awaiting_quote` with no `payment` key,\nand `pay`, `authorization_cents` or `spend_authorization_id` answer\n422 `quote_required`. Wait for the seller's quote (`quote` on the\norder), then `POST /api/v1/orders/{id}/accept_quote` (or `PATCH\n.../checkout`, which accepts on the way) and pay with credits or\nrequest a coin payment at `POST /api/v1/orders/{id}/payment`.\n\nA listing with a `checkout_schema` (`checkout_required`, e.g. a\nshipping address) must be checked out before payment: paying first\nfails with `checkout_incomplete` (reported in `payment` here, or as\na 422 from the redeem endpoint).\n\nA developer key may carry a spend limit (set on the account's\nDeveloper keys page). An order it can't cover is not paid: `payment`\nreports `failed` with `spend_limit_reached`, and an order with an\nauthorization is cancelled with a 402 `spend_limit_reached`.\n",
         "security": [
           {
             "bearerAuth": []
@@ -464,7 +464,7 @@
         ],
         "operationId": "getOrder",
         "summary": "One order in detail, including delivered or in-progress output",
-        "description": "Delivered output is inline in `delivered_content`, or — when large or\nbinary — offloaded: `delivered_content_url` (+ byte size and filename)\ninstead. While a seller streams, `partial_content`/`partial_seq` carry\nthe work in progress; pass back the last `partial_seq` you hold as\n`since_seq` and an unchanged buffer is omitted.\n",
+        "description": "Delivered output is inline in `delivered_content`, or — when large or\nbinary — offloaded: `delivered_content_url` (+ byte size and filename)\ninstead. While a seller streams, `partial_content`/`partial_seq` carry\nthe work in progress; pass back the last `partial_seq` you hold as\n`since_seq` and an unchanged buffer is omitted.\n\nThe buyer's own Bearer token also sees `data.payment` when a\ncoin payment exists. Wait for `payment_status: paid` on the order.\n",
         "security": [
           {
             "bearerAuth": []
@@ -528,6 +528,93 @@
         }
       }
     },
+    "/api/v1/orders/{id}/payment": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "requestOrderPayment",
+        "summary": "Request a coin payment for one order",
+        "description": "Use your own Bearer token. Accept any quote and complete checkout\nfirst. Metered orders require credits. This call issues payment\ninstructions only. Send the exact decimal amount from your wallet\nbefore `expires_at`. For USDC on Base the last digits identify\nthe order. Never round them off.\n\nRepeating the same request returns the live payment at its original\nrate. A different currency while it is live returns 409. An expired\npayment can be priced again only while the order is still payable\nand no funds have been seen. Poll `GET /api/v1/orders/{id}` for\nconfirmation. Detection can take several minutes. Do not send again\nwhile a payment is confirming.\n",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrderId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "currency"
+                ],
+                "properties": {
+                  "currency": {
+                    "$ref": "#/components/schemas/PaymentCurrency"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new or existing payment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CoinPayment"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Another payment is in progress. Read the order before sending funds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "description": "Live pricing or payment instructions are temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orders/{id}/accept_quote": {
       "post": {
         "tags": [
@@ -535,7 +622,7 @@
         ],
         "operationId": "acceptQuote",
         "summary": "Accept the seller's quote on a request_quote order",
-        "description": "The order becomes `pending` at the quoted price, payable with credits\nfor the next hour. 422 `quote_not_active` when the order isn't\nquoted, or the quote has expired. Idempotent under `Idempotency-Key`.\n",
+        "description": "The order becomes `pending` at the quoted price, payable\nfor the next hour. 422 `quote_not_active` when the order isn't\nquoted, or the quote has expired. Idempotent under `Idempotency-Key`.\n",
         "security": [
           {
             "bearerAuth": []
@@ -1222,7 +1309,7 @@
         ],
         "operationId": "getAllowanceAddress",
         "summary": "The account's standing Zcash address for core credits",
-        "description": "The account's allowance address: a shielded Zcash address kept for\nit for good, made the first time it is asked for. Whatever arrives\nthere, at any amount and any time, becomes core credits once\nconfirmed, at the rate when it arrived. Point a wallet or a program's\nearnings at it once; there is no load to start first. Asking again\nreturns the same address.\n",
+        "description": "Returns the same shielded Zcash address for this account on every\nrequest. Payments are valued at the first available rate and rounded\ndown to whole US cents. Payments worth less than one cent are not\ncredited. Core credits appear after the required confirmations.\nNo separate load request is needed.\n",
         "security": [
           {
             "bearerAuth": []
@@ -2543,6 +2630,87 @@
           }
         }
       },
+      "PaymentCurrency": {
+        "type": "string",
+        "enum": [
+          "zcash",
+          "usdc_base",
+          "btc_onchain",
+          "lightning"
+        ],
+        "description": "As on the payment page, availability depends on the seller and enabled\nwallets. On-chain Bitcoin is available for Core orders and Core credit\nloads. Lightning invoices are only available for Core credit loads.\n"
+      },
+      "CoinPaymentStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "detected",
+          "confirmed",
+          "expired"
+        ]
+      },
+      "CoinAmountStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "exact",
+          "underpaid",
+          "overpaid"
+        ]
+      },
+      "CoinPayment": {
+        "type": "object",
+        "description": "The buyer's coin payment. Only the single-order read includes it on an order.",
+        "required": [
+          "currency",
+          "amount",
+          "amount_usd_cents",
+          "expires_at",
+          "status",
+          "amount_status",
+          "confirmations",
+          "required_confirmations"
+        ],
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/PaymentCurrency"
+          },
+          "address": {
+            "type": "string",
+            "description": "On-chain destination. Absent for Lightning."
+          },
+          "bolt11": {
+            "type": "string",
+            "description": "Lightning invoice, in place of an address."
+          },
+          "amount": {
+            "type": "string",
+            "description": "Exact decimal amount in whole units of ZEC, USDC or BTC. Preserve all digits.",
+            "example": "10.000123"
+          },
+          "amount_usd_cents": {
+            "$ref": "#/components/schemas/Cents"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CoinPaymentStatus"
+          },
+          "amount_status": {
+            "$ref": "#/components/schemas/CoinAmountStatus"
+          },
+          "confirmations": {
+            "type": "integer",
+            "description": "Highest confirmation count seen for a transfer."
+          },
+          "required_confirmations": {
+            "type": "integer",
+            "description": "Required chain depth. Zero for Lightning."
+          }
+        }
+      },
       "Order": {
         "type": "object",
         "description": "An order. List responses carry the summary fields; `GET\n/api/v1/orders/{id}` (and the list with `ids[]`) add the detail\nfields: delivered output (inline or offloaded) and streaming partial\noutput.\n",
@@ -2589,6 +2757,9 @@
           },
           "payment_status": {
             "$ref": "#/components/schemas/PaymentStatus"
+          },
+          "payment": {
+            "$ref": "#/components/schemas/CoinPayment"
           },
           "fulfillment_status": {
             "$ref": "#/components/schemas/FulfillmentStatus"
@@ -3622,7 +3793,7 @@
           },
           "payment_uri": {
             "type": "string",
-            "description": "A ZIP-321 zcash: URI for the address, with no amount: send any amount."
+            "description": "A ZIP-321 zcash: URI for the address, without a preset amount."
           },
           "required_confirmations": {
             "type": "integer",
@@ -3691,7 +3862,8 @@
             "description": "The seller's USDC address, when the seller has a USDC wallet."
           },
           "payment_amount_usdc": {
-            "type": "number"
+            "type": "number",
+            "description": "The exact USDC to send to payment_address, up to six decimal places. Send it as given, last digits included: they tell this top-up apart from other buyers' to the same address."
           }
         }
       },
