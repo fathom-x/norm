@@ -4,6 +4,15 @@ All notable changes to the Rust port of `owallet` are documented here.
 
 ## Unreleased
 
+## 0.1.12
+
+### Your own copy of a prompt and reply is kept
+
+- Overpay keeps the prompt and reply of an AI inference turn for a limited
+  time, then returns the order without them. Refreshing an order used to
+  overwrite the copy in the local purchase cache with nothing; now what was
+  cached before stays.
+
 ### Zcash on the zecd wallet library (NU7 and NU8)
 
 - `owallet-zcash` now embeds zecd's wallet library in-process instead of
@@ -20,6 +29,8 @@ All notable changes to the Rust port of `owallet` are documented here.
 - `send` no longer syncs separately first: the send catches the wallet up
   itself.
 - MSRV is now 1.97.
+
+## 0.1.11 and earlier
 
 ### `owallet serve --loopback-login`
 

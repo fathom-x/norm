@@ -3,9 +3,29 @@ use serde_json::{Map, Value};
 
 use super::common::Cents;
 use crate::generated::{
-    FulfillmentStatus, PaymentOutcomeStatus, PaymentStatus, RefundStatus, RejectionReason,
-    ServiceLeaseStatus,
+    CoinAmountStatus, CoinPaymentStatus, FulfillmentStatus, PaymentCurrency, PaymentOutcomeStatus,
+    PaymentStatus, RefundStatus, RejectionReason, ServiceLeaseStatus,
 };
+
+/// A payment for one order. Send the exact decimal amount, including any identifying suffix.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CoinPayment {
+    pub currency: PaymentCurrency,
+    pub amount: String,
+    pub amount_usd_cents: Cents,
+    pub expires_at: String,
+    pub status: CoinPaymentStatus,
+    pub amount_status: CoinAmountStatus,
+    pub confirmations: u32,
+    pub required_confirmations: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bolt11: Option<String>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
 
 /// An order. List responses carry the summary fields; `orders().get` (and
 /// a list by `ids`) adds the detail fields: the deliverable, inline or
@@ -65,6 +85,8 @@ pub struct Order {
     /// ordinary orders and while a renewal's re-provision is pending.
     #[serde(default)]
     pub service_lease: Option<ServiceLease>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payment: Option<CoinPayment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listing: Option<OrderListingRef>,
 
@@ -259,4 +281,5 @@ pub struct CreatedOrder {
 }
 
 crate::response::data_envelope!(Order);
+crate::response::data_envelope!(CoinPayment);
 crate::response::whole_body!(CreatedOrder);

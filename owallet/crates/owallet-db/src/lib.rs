@@ -599,8 +599,10 @@ impl Database {
     /// Store/refresh a cached order for `npub`. `order` is the Rails order
     /// payload (already unwrapped from any `{data: …}` envelope). Returns the
     /// order_id, or `None` if the payload has no usable id. Does not require
-    /// unlock — the order cache is stored as plaintext files (regenerable via
-    /// `sync_purchases`), so it stays readable without the master password.
+    /// unlock — the order cache is stored as plaintext files, so it stays
+    /// readable without the master password. A refresh never drops a
+    /// prompt or reply the cache already holds: Overpay deletes them after
+    /// a while, and this copy may be the only one left.
     pub fn upsert_purchase(&self, npub: &str, order: &serde_json::Value) -> Result<Option<String>> {
         purchases::upsert(&self.data_dir, npub, order, now_secs())
     }

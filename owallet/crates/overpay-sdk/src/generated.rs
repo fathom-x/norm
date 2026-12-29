@@ -64,6 +64,36 @@ string_enum! {
 }
 
 string_enum! {
+    /// A currency and network for a single order.
+    PaymentCurrency {
+        Zcash = "zcash",
+        UsdcBase = "usdc_base",
+        BtcOnchain = "btc_onchain",
+        Lightning = "lightning",
+    }
+}
+
+string_enum! {
+    /// The state of a coin payment.
+    CoinPaymentStatus {
+        Pending = "pending",
+        Detected = "detected",
+        Confirmed = "confirmed",
+        Expired = "expired",
+    }
+}
+
+string_enum! {
+    /// How much of the requested coin amount has arrived.
+    CoinAmountStatus {
+        Pending = "pending",
+        Exact = "exact",
+        Underpaid = "underpaid",
+        Overpaid = "overpaid",
+    }
+}
+
+string_enum! {
     /// An order's `fulfillment_status`. `Delivered`, `Failed`, `Cancelled` and `Rejected` are terminal.
     FulfillmentStatus {
         Pending = "pending",
@@ -181,6 +211,7 @@ pub const OPERATIONS: &[Operation] = &[
     Operation { id: "acceptQuote", method: "POST", path: "/api/v1/orders/{id}/accept_quote", audience: Audience::Buyer },
     Operation { id: "updateCheckout", method: "PATCH", path: "/api/v1/orders/{id}/checkout", audience: Audience::Buyer },
     Operation { id: "declineQuote", method: "POST", path: "/api/v1/orders/{id}/decline_quote", audience: Audience::Buyer },
+    Operation { id: "requestOrderPayment", method: "POST", path: "/api/v1/orders/{id}/payment", audience: Audience::Buyer },
     Operation { id: "renewServiceLease", method: "POST", path: "/api/v1/orders/{id}/renew", audience: Audience::Buyer },
     Operation { id: "getSeller", method: "GET", path: "/api/v1/sellers/{slug}", audience: Audience::Buyer },
     Operation { id: "createSpendAuthorization", method: "POST", path: "/api/v1/spend_authorizations", audience: Audience::Buyer },

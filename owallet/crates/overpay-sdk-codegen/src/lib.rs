@@ -20,6 +20,9 @@ pub const ENUMS: &[(&str, &str, &str)] = &[
         "Machine-readable `code` on an API error. New codes may appear; unknown ones arrive as `Other`.",
     ),
     ("PaymentStatus", "/components/schemas/PaymentStatus", "An order's `payment_status`."),
+    ("PaymentCurrency", "/components/schemas/PaymentCurrency", "A currency and network for a single order."),
+    ("CoinPaymentStatus", "/components/schemas/CoinPaymentStatus", "The state of a coin payment."),
+    ("CoinAmountStatus", "/components/schemas/CoinAmountStatus", "How much of the requested coin amount has arrived."),
     (
         "FulfillmentStatus",
         "/components/schemas/FulfillmentStatus",

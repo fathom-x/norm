@@ -103,6 +103,14 @@
     "operation": "getOrder",
     "status": 200
   },
+  "orders_payment.json": {
+    "operation": "requestOrderPayment",
+    "status": 200
+  },
+  "orders_show_payment.json": {
+    "operation": "getOrder",
+    "status": 200
+  },
   "orders_accept_quote.json": {
     "operation": "acceptQuote",
     "status": 200

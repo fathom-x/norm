@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use overpay_sdk::models::{
-    Account, AllowanceAddress, BuyerRegistration, CreatedOrder, CreditLoad, CreditPurchase,
-    CreditTransaction, Listing, MerchantCredit, MerchantCreditBalance, OAuthClient,
+    Account, AllowanceAddress, BuyerRegistration, CoinPayment, CreatedOrder, CreditLoad,
+    CreditPurchase, CreditTransaction, Listing, MerchantCredit, MerchantCreditBalance, OAuthClient,
     OAuthDeviceAuthorization, OAuthServerMetadata, OAuthToken, Order, Page, Redemption, Seller,
     SpendAuthorization, WebSession, ZcashCreditLoad,
 };
@@ -25,6 +25,7 @@ const IMPLEMENTED: &[(&str, &str)] = &[
     ("listOrders", "orders().list"),
     ("createOrder", "orders().create"),
     ("getOrder", "orders().get"),
+    ("requestOrderPayment", "orders().request_payment"),
     ("acceptQuote", "orders().accept_quote"),
     ("declineQuote", "orders().decline_quote"),
     ("updateCheckout", "orders().update_checkout"),
@@ -134,6 +135,7 @@ fn every_fixture_round_trips_through_its_model() {
             "getListing" => roundtrip::<Listing>(file, &body, data),
             "getSeller" => roundtrip::<Seller>(file, &body, data),
             "listOrders" => roundtrip::<Page<Order>>(file, &body, whole),
+            "requestOrderPayment" => roundtrip::<CoinPayment>(file, &body, data),
             "getOrder" | "acceptQuote" | "declineQuote" | "updateCheckout" => {
                 roundtrip::<Order>(file, &body, data)
             }
@@ -241,6 +243,7 @@ fn every_cents_field_accepts_a_fraction() {
             "getListing" => roundtrip::<Listing>(file, &body, data),
             "getSeller" => roundtrip::<Seller>(file, &body, data),
             "listOrders" => roundtrip::<Page<Order>>(file, &body, whole),
+            "requestOrderPayment" => roundtrip::<CoinPayment>(file, &body, data),
             "getOrder" | "acceptQuote" | "declineQuote" | "updateCheckout" => {
                 roundtrip::<Order>(file, &body, data)
             }

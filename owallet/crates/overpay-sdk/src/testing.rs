@@ -41,6 +41,8 @@ fixtures!(
     "oauth_device_authorization",
     "oauth_metadata",
     "oauth_token",
+    "orders_payment",
+    "orders_show_payment",
     "orders_accept_quote",
     "orders_checkout",
     "orders_create_awaiting_quote",

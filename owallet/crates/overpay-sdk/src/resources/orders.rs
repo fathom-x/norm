@@ -4,8 +4,8 @@ use serde_json::{json, Map, Value};
 use crate::auth::Auth;
 use crate::client::{Client, Request};
 use crate::error::Error;
-use crate::generated::{FulfillmentStatus, PaymentStatus};
-use crate::models::{CreatedOrder, Order, Page};
+use crate::generated::{FulfillmentStatus, PaymentCurrency, PaymentStatus};
+use crate::models::{CoinPayment, CreatedOrder, Order, Page};
 use crate::response::Response;
 
 use super::segment;
@@ -207,8 +207,20 @@ impl OrdersApi<'_> {
         Ok(Response::new(self.0.execute(request, auth).await?))
     }
 
+    /// Request instructions for sending the exact amount from the buyer's own wallet.
+    pub async fn request_payment(
+        &self,
+        id: &str,
+        currency: PaymentCurrency,
+        auth: Auth<'_>,
+    ) -> Result<Response<CoinPayment>, Error> {
+        let request = Request::post(format!("/api/v1/orders/{}/payment", segment(id)))
+            .json(json!({ "currency": currency }));
+        Ok(Response::new(self.0.execute(request, auth).await?))
+    }
+
     /// Accept the seller's quote on a request_quote order: it becomes
-    /// pending, payable with credits for the next hour (422
+    /// pending, payable for the next hour (422
     /// `quote_not_active` otherwise). Retried under an automatic
     /// `Idempotency-Key`.
     pub async fn accept_quote(&self, id: &str, auth: Auth<'_>) -> Result<Response<Order>, Error> {

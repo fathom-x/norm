@@ -27,7 +27,9 @@ pub use listing::{
 pub use oauth::{
     OAuthClient, OAuthClientRequest, OAuthDeviceAuthorization, OAuthServerMetadata, OAuthToken,
 };
-pub use order::{CreatedOrder, Order, OrderListingRef, PaymentOutcome, Rejection, ServiceLease};
+pub use order::{
+    CoinPayment, CreatedOrder, Order, OrderListingRef, PaymentOutcome, Rejection, ServiceLease,
+};
 pub use spend::SpendAuthorization;
 
 /// `Option<Option<T>>` that tells an absent field (`None`) from a null one
