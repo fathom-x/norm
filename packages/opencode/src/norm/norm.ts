@@ -1292,7 +1292,9 @@ async function serveVersion(base: string, timeoutMs = 1500): Promise<string | un
 }
 
 /**
- * The oldest owallet Norman works with fully. 0.1.11 is the first that
+ * The oldest owallet Norman works with fully. 0.1.12 is the first that keeps
+ * its own copy of a prompt and reply when Overpay, which holds them for a
+ * limited time, returns the order without them. 0.1.11 is the first that
  * enforces /budget's limits (`x-owallet-spend-limit-usd`,
  * `x-owallet-request-max-usd`, and `owallet/spend_limit_usd` on MCP tool
  * calls), reports MCP purchases' spend (`owallet/spent_cents`), files orders
@@ -1301,7 +1303,14 @@ async function serveVersion(base: string, timeoutMs = 1500): Promise<string | un
  * (`checkOwalletVersion`) instead of refusing. Raise it when Norman starts
  * relying on something newer.
  */
-export const MIN_OWALLET_VERSION = "0.1.11"
+export const MIN_OWALLET_VERSION = "0.1.12"
+
+/** What an owallet older than `MIN_OWALLET_VERSION` gets wrong, for the notice. */
+export function owalletTooOldReason(running: number[] | undefined): string {
+  if (!running || versionLess(running, [0, 1, 11]))
+    return "so /budget's per-conversation and per-message limits aren't enforced"
+  return "so its saved copy of a prompt and reply can be lost once Overpay no longer keeps them"
+}
 
 /**
  * Things the bootstrap found that the user should hear about, keyed so the
@@ -1353,7 +1362,7 @@ export async function checkOwalletVersion(base: string): Promise<void> {
   addLaunchNotice(
     "too-old",
     `${running ? `owallet ${running.join(".")}` : "The running owallet"} is older than Norman needs ` +
-      `(${MIN_OWALLET_VERSION}), so /budget's per-conversation and per-message limits aren't enforced. ${fix}`,
+      `(${MIN_OWALLET_VERSION}), ${owalletTooOldReason(running)}. ${fix}`,
   )
 }
 

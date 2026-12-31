@@ -202,8 +202,10 @@ syncs stay cheap:
   if Norman started it (`Norm.startedByNorman`: the command line is Norman's
   binary, or the bundled copy, with `serve --port <port>` and only Norman's
   optional flags). One started by hand is left alone with a notice.
-  `Norm.MIN_OWALLET_VERSION` (0.1.11: the first owallet that enforces
-  /budget's limits, reports MCP spend and files orders by conversation) is
+  `Norm.MIN_OWALLET_VERSION` (0.1.12: the first owallet that keeps its
+  own copy of a prompt and reply after Overpay stops returning them; 0.1.11
+  was the first to enforce /budget's limits, report MCP spend and file orders
+  by conversation) is
   checked against the running serve after launch (`checkOwalletVersion`);
   older still chats, so it is a warning that says how to update. Both
   findings are launch notices: the Norman plugin shows them as toasts at

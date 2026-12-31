@@ -758,6 +758,13 @@ test("a stale serve Norman didn't start is left alone, with a notice", async () 
   }
 }, 30_000)
 
+test("the too-old notice says what that owallet version really gets wrong", () => {
+  expect(Norm.owalletTooOldReason(undefined)).toContain("limits aren't enforced")
+  expect(Norm.owalletTooOldReason([0, 1, 10])).toContain("limits aren't enforced")
+  expect(Norm.owalletTooOldReason([0, 1, 11])).toContain("saved copy")
+  expect(Norm.owalletTooOldReason([0, 1, 11])).not.toContain("limits")
+})
+
 test("an owallet older than Norman needs is named, with how to update it", async () => {
   process.env.NORMAN_HOME = path.join(home, "sandbox")
   const base = Norm.owalletUrl()
