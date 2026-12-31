@@ -1,3 +1,4 @@
+/// <reference path="../norm-assets.d.ts" />
 import type { FiletypeParserOptions } from "@opentui/core"
 // Relative paths on purpose: @opentui/core does not export its assets, and
 // the override below has to name the built-in grammar and queries itself.
